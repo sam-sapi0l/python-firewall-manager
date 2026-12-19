@@ -149,7 +149,7 @@ def test_ambiguous_quotes_never_select_the_wrong_rule(machine):
         *("-A", "INPUT", "-i", '"', "-m", "comment", "--comment", comment),
         *("-j", "ACCEPT"),
     )
-    machine.iptables("-A", "INPUT", "-j", "DROP")
+    machine.iptables("-A", "INPUT", "-s", "192.0.2.7", "-j", "DROP")
     before = machine.iptables("-S")
-    machine.cli("5", INPUT, "2", "y")
+    assert "cannot be identified" in machine.cli("5", INPUT, "2", "y")
     assert machine.iptables("-S") == before
