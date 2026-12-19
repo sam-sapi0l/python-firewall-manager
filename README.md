@@ -62,6 +62,8 @@ Try it in a VM first. A wrong rule can lock you out of a remote machine.
 - Updating replaces the whole rule, including any match the tool cannot set
 - Another program can still change the rules in the instant between the last check
   and the change
+- Refuses every change while a rule in any table contains a line break or a stray
+  quote. Remove that rule with `iptables` first
 - Cannot create or remove chains
 - Changes do not persist across reboots
 
