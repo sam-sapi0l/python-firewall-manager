@@ -231,7 +231,7 @@ def programs(monkeypatch, tmp_path):
     """Scripted answers for UFW, fail2ban and systemd, and temporary UFW files."""
     from firewall_manager import ufw
 
-    state = SimpleNamespace(calls=[], kwargs=[], answers={}, missing=set())
+    state = SimpleNamespace(calls=[], kwargs=[], answers={}, missing=set(), after=[])
 
     def run(command, **kwargs):
         assert isinstance(command, list), "commands must be argument lists"
@@ -239,6 +239,8 @@ def programs(monkeypatch, tmp_path):
         state.calls.append(command)
         state.kwargs.append(kwargs)
         answer = state.answers[command[0]]
+        if state.after:
+            state.after.pop(0)()
         if isinstance(answer, Exception):
             raise answer
         code, stdout, stderr = answer

@@ -63,7 +63,8 @@ def test_unknown_status_is_an_error(programs, output):
     [
         "",
         "allow tcp 22",
-        f"{RULE} extra",
+        f"{RULE} extra more",
+        f"{RULE} - - - -",
         f"permit tcp 22 {ANY} any {ANY} in",
         f"allow_loud tcp 22 {ANY} any {ANY} in",
         f"route:route:allow tcp 22 {ANY} any {ANY} in",
@@ -77,8 +78,10 @@ def test_unknown_status_is_an_error(programs, output):
         f"allow tcp ٢٢ {ANY} any {ANY} in",
         f"allow tcp 22 anywhere any {ANY} in",
         f"allow tcp 22 ::/0 any {ANY} in",
+        f"allow tcp 22 fe80::1%a\x1b any {ANY} in",
         f"allow tcp 22 10.0.0.0/33 any {ANY} in",
         f"allow tcp 22 10.0.0.0/255.0.256.0 any {ANY} in",
+        f"allow tcp 22 10.0.0.0/255.255.0 any {ANY} in",
         f"allow tcp 22 10.0.0.0/ any {ANY} in",
         f"allow tcp 22 10.0.0.0/8/8 any {ANY} in",
         f"allow tcp 22 10.0.0.0/٨ any {ANY} in",
@@ -101,6 +104,39 @@ def test_unknown_rule_is_an_error(line):
 def test_one_unknown_rule_is_not_left_out_in_silence(programs):
     programs.write_rules(4, RULE, "allow tcp 22")
     with pytest.raises(StatusError, match="not recognized"):
+        read_ufw()
+
+
+def test_ipv6_scope_is_refused():
+    with pytest.raises(StatusError, match="not recognized"):
+        parse_rule("allow tcp 22 fe80::1%a\x1b any ::/0 in", 6)
+
+
+@pytest.mark.parametrize("space", ["", "\t", "  "])
+def test_other_spacing_does_not_hide_a_rule(programs, space):
+    path = programs.rules[4]
+    path.write_text(f"### RULES ###\n### tuple ###{space}{RULE}\nCOMMIT\n")
+    assert len(read_ufw().rules) == 1
+
+
+def test_change_while_reading_is_read_again(programs):
+    """The state and the rules must be from the same moment."""
+
+    def disable_and_add_a_rule():
+        programs.answers["ufw"] = (0, "Status: inactive\n", "")
+        programs.write_rules(4, RULE)
+
+    programs.after = [disable_and_add_a_rule]
+    status = read_ufw()
+    assert not status.active
+    assert len(status.rules) == 1
+
+
+def test_state_that_keeps_changing_is_an_error(programs):
+    programs.after = [
+        lambda n=n: programs.write_rules(4, *[RULE] * n) for n in range(1, 9)
+    ]
+    with pytest.raises(StatusError, match="changing"):
         read_ufw()
 
 
@@ -167,8 +203,8 @@ def test_only_reading_commands_run_in_a_fixed_environment(programs, monkeypatch)
     monkeypatch.setenv("PYTHONPATH", "/tmp/other")
     monkeypatch.setenv("PATH", "/tmp/other")
     read_ufw()
-    assert programs.calls == [["ufw", "status", "verbose"]]
-    (kwargs,) = programs.kwargs
+    assert programs.calls == [["ufw", "status", "verbose"]] * 2
+    kwargs = programs.kwargs[0]
     assert kwargs["env"] == {
         "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
         "LC_ALL": "C.UTF-8",

@@ -1,7 +1,6 @@
 """Scope: the bans read are the ones real fail2ban holds."""
 
-import os
-import signal
+import time
 
 BANS = "fail2ban.read_bans()"
 
@@ -27,8 +26,12 @@ def test_stopped_server(desktop):
 def test_server_that_died_and_left_its_socket(desktop):
     desktop.run("fail2ban-client", "start")
     state = desktop.root / "run" / "fail2ban"
-    os.kill(int((state / "fail2ban.pid").read_text()), signal.SIGKILL)
-    (state / "fail2ban.pid").unlink()
+    pid = (state / "fail2ban.pid").read_text().strip()
+    desktop.run("kill", "-9", pid)
+    deadline = time.monotonic() + 10
+    while ") Z " not in desktop.run("cat", f"/proc/{pid}/stat"):
+        assert time.monotonic() < deadline, "the server did not stop"
+        time.sleep(0.1)
     assert (state / "fail2ban.sock").exists()
     assert desktop.read(BANS)[0] == "NotRunning"
 

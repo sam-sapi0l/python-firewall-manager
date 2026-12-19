@@ -52,7 +52,7 @@ def test_not_installed(programs):
     "message",
     [
         "Failed to access socket path: /x. Is fail2ban running?",
-        "[Errno 111] Connection refused\nUnable to contact server. Is it running?",
+        "[[Errno 111] Connection refused] Unable to contact server. Is it running?",
     ],
     ids=["no socket", "socket left behind"],
 )
@@ -62,13 +62,16 @@ def test_not_running_says_what_to_do(programs, message):
         read_bans()
 
 
-def test_missing_permission_is_not_reported_as_stopped(programs):
-    programs.answers["fail2ban-client"] = (
-        255,
-        "",
-        "ERROR   Permission denied to socket: /x, (you must be root)",
-    )
-    with pytest.raises(StatusError, match="must be root") as error:
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Permission denied to socket: /x, (you must be root)",
+        "[[Errno 104] Connection reset by peer] Unable to contact server. Is it running?",
+    ],
+)
+def test_other_failures_are_not_reported_as_stopped(programs, message):
+    programs.answers["fail2ban-client"] = (255, "", f"ERROR   {message}")
+    with pytest.raises(StatusError, match="Could not read fail2ban") as error:
         read_bans()
     assert not isinstance(error.value, NotRunning)
 

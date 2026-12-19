@@ -119,11 +119,27 @@ def test_rule(version, line, expected):
         ("10.0.0.0/255.0.255.0", "10.0.0.0/255.0.255.0"),
         ("0.0.2.3/0.0.255.255", "0.0.2.3/0.0.255.255"),
         ("10.0.0.0/8", "10.0.0.0/8"),
+        ("10.0.0.0/255.00.255.0", "10.0.0.0/255.00.255.0"),
         ("0.0.0.0/0.0.0.0", None),
     ],
 )
 def test_masks_that_ufw_accepts(address, expected):
     assert parse_rule(f"allow any any {ANY4} any {address} in", 4).source == expected
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        (f"allow tcp 22 {ANY4} any {ANY4}", {"port": "22"}),
+        (f"allow tcp 80 {ANY4} any {ANY4} Web -", {"port": "80", "app": "Web"}),
+        (f"allow tcp 000022 {ANY4} any {ANY4} in", {"port": "000022"}),
+        (f"allow\ttcp  22 {ANY4} any {ANY4} in ", {"port": "22"}),
+    ],
+    ids=["no direction", "no direction, with app", "zeros", "spaces"],
+)
+def test_old_or_edited_forms_that_ufw_accepts(line, expected):
+    rule = Rule(version=4, action="allow", direction="in", protocol="tcp", **expected)
+    assert parse_rule(line, 4) == rule
 
 
 def test_ipv4_rules_come_before_ipv6_rules(programs):

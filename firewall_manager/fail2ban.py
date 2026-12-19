@@ -15,7 +15,8 @@ def read_bans():
     try:
         output = read_output(["fail2ban-client", "banned"], "fail2ban")
     except StatusError as error:
-        if str(error).endswith(("Is fail2ban running?", "Is it running?")):
+        # No socket, or nothing listening on it. Other failures may be temporary.
+        if "Is fail2ban running?" in str(error) or "[Errno 111]" in str(error):
             raise NotRunning(
                 "fail2ban is not running. Start it with: sudo systemctl start fail2ban"
             ) from error

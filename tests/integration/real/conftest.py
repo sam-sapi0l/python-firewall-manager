@@ -6,7 +6,6 @@ Not part of the default run. CI starts it with: sudo unshare --net ... pytest te
 import json
 import os
 import shutil
-import signal
 import socket
 import subprocess
 import sys
@@ -157,15 +156,23 @@ def desktop(tmp_path):
     }.items():
         (tmp_path / "fail2ban" / name).write_text(text)
 
+    # Its own processes too: what is started here ends with it.
+    isolated = "unshare --net --mount --pid --fork --kill-child --mount-proc"
     keeper = REAL_POPEN(
-        ["unshare", "--net", "--mount", "sh", "-c", PRIVATE_SYSTEM, "sh", tmp_path],
+        [*isolated.split(), "sh", "-c", PRIVATE_SYSTEM, "sh", tmp_path],
         stdout=subprocess.PIPE,
         text=True,
     )
+    children = Path(f"/proc/{keeper.pid}/task/{keeper.pid}/children")
 
     def run(*command, code=0):
         process = REAL_POPEN(
-            ["nsenter", f"--target={keeper.pid}", "--net", "--mount", *command],
+            [
+                "nsenter",
+                f"--target={children.read_text().strip()}",
+                *("--net", "--mount", "--pid"),
+                *command,
+            ],
             cwd=ROOT,
             env={
                 "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
@@ -198,8 +205,5 @@ def desktop(tmp_path):
         assert keeper.stdout.readline() == "ready\n"
         yield SimpleNamespace(run=run, read=read, files=ufw_files, root=tmp_path)
     finally:
-        pid = tmp_path / "run" / "fail2ban" / "fail2ban.pid"
-        if pid.exists():
-            os.kill(int(pid.read_text()), signal.SIGKILL)
         keeper.kill()
         keeper.wait()

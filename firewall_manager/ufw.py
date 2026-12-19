@@ -18,14 +18,15 @@ SETTINGS = (Path("/etc/default/ufw"), Path("/etc/ufw/ufw.conf"))
 IPV6_SUPPORT = Path("/proc/sys/net/ipv6")
 
 SETTING = re.compile(r'IPV6="?\w', re.IGNORECASE)
-RULE_MARK = "### tuple ### "
+RULE_MARK = "### tuple ###"
 POLICIES = re.compile(
     r"Default: (allow|deny|reject) \(incoming\), (allow|deny|reject) \(outgoing\), "
     r"(allow|deny|reject|disabled) \(routed\)"
 )
 ACTION = re.compile(r"(route:)?(allow|deny|reject|limit)(?:_(log|log-all))?")
 INTERFACES = re.compile(r"in(?:_([^!:]+)(?:!out_([^!:]+))?)?|out(?:_([^!:]+))?")
-PORT = re.compile(r"([0-9]{1,5})(?::([0-9]{1,5}))?")
+APP = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.+-]*")
+PORT = re.compile(r"([0-9]+)(?::([0-9]+))?")
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,21 @@ class Status:
 
 def read_ufw():
     """Return the Status of UFW. Raises StatusError."""
+    previous = None
+
+    # The state and the rules are read apart. Two equal reads belong together.
+    for _ in range(4):
+        status = _read_once()
+
+        if status == previous:
+            return status
+
+        previous = status
+
+    raise StatusError("UFW is changing. Try again.")
+
+
+def _read_once():
     status = parse_status(read_output(["ufw", "status", "verbose"], "UFW"))
     ipv6 = uses_ipv6()
     versions = (4, 6) if ipv6 else (4,)
@@ -115,7 +131,10 @@ def read_rules(version):
 
 
 def parse_rule(text, version):
-    """Read "ACTION PROTOCOL PORT TO PORT FROM [APP APP] INTERFACES [comment=HEX]"."""
+    """Read "ACTION PROTOCOL PORT TO PORT FROM [APP APP] [INTERFACES] [comment=HEX]".
+
+    Accepts what UFW accepts, or one odd rule would make all of them unreadable.
+    """
     try:
         return _parse_rule(text, version)
     except ValueError as error:
@@ -123,14 +142,17 @@ def parse_rule(text, version):
 
 
 def _parse_rule(text, version):
-    fields = text.split(" ")
+    fields = text.split()
     comment = None
 
-    if fields[-1].startswith("comment="):
+    if fields and fields[-1].startswith("comment="):
         comment = bytes.fromhex(fields.pop().removeprefix("comment="))
 
         if not comment:
             raise ValueError("empty comment")
+
+    if len(fields) in (6, 8):  # written by old versions, only for incoming traffic
+        fields.append("in")
 
     if len(fields) == 7:
         fields[6:6] = ["-", "-"]
@@ -188,20 +210,43 @@ def _port(text):
 def _address(text, version):
     address, _, mask = text.partition("/")
 
+    if "%" in text:
+        raise ValueError("address with a scope")
+
     if ipaddress.ip_address(address).version != version:
         raise ValueError("address of the other IP version")
 
     # UFW accepts masks such as 255.0.255.0, which ip_network() refuses.
     if version == 4 and "." in mask:
-        any_address = int(ipaddress.IPv4Address(mask)) == 0
+        any_address = not any(_octets(mask))
     else:
         any_address = ipaddress.ip_network(text, strict=False).prefixlen == 0
 
     return None if any_address else text
 
 
+def _octets(mask):
+    if not re.fullmatch(r"[0-9]+(\.[0-9]+){3}", mask):
+        raise ValueError("unknown mask")
+
+    octets = [int(octet) for octet in mask.split(".")]
+
+    if max(octets) > 255:
+        raise ValueError("mask out of range")
+
+    return octets
+
+
 def _app(text):
-    return None if text == "-" else _shown(text.replace("%20", " "))
+    if text == "-":
+        return None
+
+    name = text.replace("%20", " ")
+
+    if not APP.fullmatch(name):
+        raise ValueError("unknown application name")
+
+    return name
 
 
 def _shown(text):
