@@ -163,7 +163,9 @@ def rules_moved(chain, rule_number, seen_rules, entry, family):
     if same_rule and rules_now == seen_rules:
         return False
 
-    if rules_now is not None:
+    if rules_now == seen_rules:
+        print(f"Rule {rule_number} could not be confirmed.")
+    elif rules_now is not None:
         print("The rules were changed by another program.")
 
     print("Nothing was done.")

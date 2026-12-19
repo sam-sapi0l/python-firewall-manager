@@ -94,3 +94,23 @@ def test_change_stops_if_only_another_rule_changed(firewall, action, answers, na
     firewall.answer(*answers, "y")
     action()
     assert firewall.changes() == []
+
+
+@pytest.mark.parametrize(("action", "answers", "name"), ACTIONS)
+def test_unconfirmed_rule_is_not_blamed_on_another_program(
+    firewall, capsys, action, answers, name
+):
+    """The chain is the same, but iptables could not confirm the chosen rule."""
+
+    def break_confirmation(command):
+        if command == ["iptables-save"]:
+            firewall.fail = "iptables -w 5 -S INPUT 2"
+
+    firewall.after = break_confirmation
+    firewall.answer(*answers, "y")
+    action()
+    output = capsys.readouterr().out
+    assert firewall.changes() == []
+    assert "another program" not in output
+    assert "Rule 2 could not be confirmed." in output
+    assert "Nothing was done" in output
