@@ -148,10 +148,11 @@ def _parse_rule(text, version):
     comment = None
 
     if has_comment:
-        comment = bytes.fromhex(stored)
+        # bytes.fromhex() skips spaces, and UFW does not.
+        if not re.fullmatch(r"([0-9a-fA-F]{2})+", stored):
+            raise ValueError("unknown comment")
 
-        if not comment:
-            raise ValueError("empty comment")
+        comment = bytes.fromhex(stored)
 
     if len(fields) in (6, 8):  # written by old versions, only for incoming traffic
         fields.append("in")

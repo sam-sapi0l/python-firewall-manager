@@ -93,6 +93,8 @@ def test_unknown_status_is_an_error(programs, output):
         f"allow tcp 22 {ANY} any {ANY} out_eth0!in_eth1",
         f"allow tcp 22 {ANY} any {ANY} in_eth0 comment=6",
         f"allow tcp 22 {ANY} any {ANY} in comment=zz",
+        f"allow tcp 22 {ANY} any {ANY} in comment=61 62",
+        f"allow tcp 22 {ANY} any {ANY} in comment=61\t62",
         f"allow tcp 22 {ANY} any {ANY} in comment=",
         f"allow tcp 22 {ANY} any {ANY} in comment=61 comment=62",
         f"allow tcp 22 {ANY} any {ANY} in color=61",
