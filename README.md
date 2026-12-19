@@ -1,8 +1,8 @@
 # Python Firewall Manager
 
-A small interactive CLI for managing `iptables` rules on Linux. Before it adds,
-replaces or deletes a rule, it shows the exact command, asks for confirmation
-and saves the current rules.
+A small interactive CLI for managing `iptables` and `ip6tables` rules on Linux.
+Before it adds, replaces or deletes a rule, it shows the exact command, asks for
+confirmation and saves the current rules.
 
 I built it to practice Python automation and Linux firewall administration. It
 is a learning project and has not been validated for production.
@@ -10,22 +10,24 @@ is a learning project and has not been validated for production.
 ## What it does
 
 - Lists rules and chains in the `filter` table
+- Manages IPv4 and IPv6 rules, one at a time. The menu title shows which
 - Adds and replaces rules by chain, protocol, destination port and action (ACCEPT
   or DROP)
 - Deletes rules by number
 - Shows the current rule before replacing or deleting it, and checks right before
-  the change that the chain is still the same
+  the change that the rules of that chain are still the same
 - Narrows a rule by source or destination address, network interface and
   connection state
 - Backs up with `iptables-save` before every change, or on demand
 - Restores a backup you choose from a list, after testing it with
-  `iptables-restore --test`
+  `iptables-restore --test`. IPv6 uses the `ip6tables` versions of both commands
 - Logs changes, backups and failures to `logs/iptables_manager.log`. If the
   log cannot be written, no change is started
 
 ## Usage
 
-Requires Linux, Python 3.10 or newer, `iptables` and root. There are no Python dependencies.
+Requires Linux, Python 3.10 or newer, `iptables` (`ip6tables` for IPv6) and root.
+There are no Python dependencies.
 
 ```bash
 git clone https://github.com/sam-sapi0l/python-firewall-manager.git
@@ -34,7 +36,7 @@ sudo python3 firewall-manager.py
 ```
 
 ```text
-===== IPTABLES MANAGER =====
+===== IPTABLES MANAGER (IPv4) =====
 1 - List rules
 2 - List chains
 3 - Create rule
@@ -42,6 +44,7 @@ sudo python3 firewall-manager.py
 5 - Delete rule
 6 - Backup rules
 7 - Restore rules
+8 - Switch to IPv6
 0 - Exit
 ```
 
@@ -54,7 +57,8 @@ Try it in a VM first. A wrong rule can lock you out of a remote machine.
 
 ## Limitations
 
-- IPv4 only
+- A rule covers one IP version. A port blocked for IPv4 can still be open for
+  IPv6, so check both
 - Updating replaces the whole rule, including any match the tool cannot set
 - Another program can still change the rules in the instant between the last check
   and the change
@@ -65,10 +69,9 @@ Try it in a VM first. A wrong rule can lock you out of a remote machine.
 
 Planned, not available yet:
 
-1. IPv6
-2. A desktop app for Ubuntu that brings routine tasks into one window: see the
-   current rules, open or block a port, back up and restore. The window itself
-   will not run as root.
+- A desktop app for Ubuntu that brings routine tasks into one window: see the
+  current rules, open or block a port, back up and restore. The window itself
+  will not run as root.
 
 ## License
 

@@ -1,10 +1,41 @@
 import os
 import subprocess
+from dataclasses import dataclass
 
 TIMEOUT = 30
 
-# Wait up to 5 seconds if another program holds the iptables lock.
-IPTABLES = ["iptables", "-w", "5"]
+
+@dataclass(frozen=True)
+class Family:
+    """The programs that manage one IP version. Their rules are separate."""
+
+    version: int
+    program: str
+
+    @property
+    def name(self):
+        return f"IPv{self.version}"
+
+    @property
+    def command(self):
+        # Wait up to 5 seconds if another program holds the iptables lock.
+        return [self.program, "-w", "5"]
+
+    @property
+    def save(self):
+        return f"{self.program}-save"
+
+    @property
+    def restore(self):
+        return f"{self.program}-restore"
+
+    @property
+    def log_field(self):
+        return "" if self.version == 4 else f" family={self.name.lower()}"
+
+
+IPV4 = Family(4, "iptables")
+IPV6 = Family(6, "ip6tables")
 
 
 def check_root():

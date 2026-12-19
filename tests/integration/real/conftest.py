@@ -37,9 +37,11 @@ def machine(request, tmp_path):
     """A clean firewall for one iptables variant, and the CLI installed next to it."""
     path = tmp_path / "bin"
     path.mkdir()
-    for name in ("iptables", "iptables-save", "iptables-restore"):
-        variant = name.replace("iptables", f"iptables-{request.param}", 1)
-        (path / name).symlink_to(shutil.which(variant, path="/usr/sbin:/sbin"))
+    for program in ("iptables", "ip6tables"):
+        for suffix in ("", "-save", "-restore"):
+            variant = f"{program}-{request.param}{suffix}"
+            binary = shutil.which(variant, path="/usr/sbin:/sbin")
+            (path / f"{program}{suffix}").symlink_to(binary)
     app = tmp_path / "app"
     app.mkdir()
     shutil.copy(ROOT / "firewall-manager.py", app)
@@ -59,8 +61,8 @@ def machine(request, tmp_path):
         output, _ = process.communicate(text, timeout=60)
         return process.returncode, output
 
-    def iptables(*arguments):
-        code, output = execute(["iptables", *arguments])
+    def iptables(*arguments, program="iptables"):
+        code, output = execute([program, *arguments])
         assert code == 0, output
         # Lines starting with "#" are notices, such as "legacy tables present".
         return [line for line in output.splitlines() if not line.startswith("#")]
@@ -77,10 +79,11 @@ def machine(request, tmp_path):
         return cli(*answers, prefix=("unshare", "--net"))
 
     def reset():
-        for policy in ("INPUT", "FORWARD", "OUTPUT"):
-            iptables("-P", policy, "ACCEPT")
-        iptables("-F")
-        iptables("-X")
+        for program in ("iptables", "ip6tables"):
+            for policy in ("INPUT", "FORWARD", "OUTPUT"):
+                iptables("-P", policy, "ACCEPT", program=program)
+            iptables("-F", program=program)
+            iptables("-X", program=program)
 
     yield SimpleNamespace(
         iptables=iptables, cli=cli, fresh_cli=fresh_cli, reset=reset, app=app

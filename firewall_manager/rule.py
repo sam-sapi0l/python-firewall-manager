@@ -10,22 +10,37 @@ STATES = ("ESTABLISHED", "INVALID", "NEW", "RELATED")
 INTERFACE = re.compile(r"(?=.{1,15}\Z)[A-Za-z0-9_][A-Za-z0-9_.-]*\+?")
 
 
-def parse_address(text):
-    """Return an IPv4 address or network in the form iptables uses."""
-    address, slash, prefix = text.partition("/")
+def parse_address(text, version=4):
+    """Return an address or network in the form iptables or ip6tables uses."""
+    example = "192.0.2.1 or 192.0.2.0/24" if version == 4 else "2001:db8::1 or 2001:db8::/32"
+    error = ValueError(f"Invalid address. Use {example}.")
+    _, slash, prefix = text.partition("/")
 
-    if slash and not re.fullmatch(r"[0-9]{1,2}", prefix):
-        raise ValueError("Invalid address. Use 192.0.2.1 or 192.0.2.0/24.")
+    digits = r"[0-9]{1,2}" if version == 4 else r"[0-9]{1,3}"
+
+    if slash and not re.fullmatch(digits, prefix):
+        raise error
+
+    # A zone, as in fe80::1%eth0, is not part of what ip6tables can match.
+    if "%" in text:
+        raise error
 
     try:
-        network = ipaddress.IPv4Network(text, strict=False)
+        network: ipaddress.IPv4Network | ipaddress.IPv6Network = (
+            ipaddress.IPv4Network(text, strict=False)
+            if version == 4
+            else ipaddress.IPv6Network(text, strict=False)
+        )
     except ValueError:
-        raise ValueError("Invalid address. Use 192.0.2.1 or 192.0.2.0/24.") from None
+        raise error from None
 
     if network.prefixlen == 0:
         raise ValueError("Invalid address: /0 matches everything. Leave it blank.")
 
-    return address if network.prefixlen == 32 else str(network)
+    if network.prefixlen == network.max_prefixlen:
+        return str(network.network_address)
+
+    return str(network)
 
 
 def parse_interface(text):
