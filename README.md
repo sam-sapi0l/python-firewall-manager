@@ -51,6 +51,16 @@ Try it in a VM first. A wrong rule can lock you out of a remote machine.
 - Cannot create or remove chains
 - Changes do not persist across reboots
 
+## Roadmap
+
+Planned, not available yet:
+
+1. Match rules by address, interface and connection state, and support IPv6
+2. Test against real `iptables` in an isolated network
+3. A desktop app for Ubuntu that brings routine tasks into one window: see the
+   current rules, open or block a port, back up and restore. The window itself
+   will not run as root.
+
 ## License
 
 [MIT](LICENSE)
