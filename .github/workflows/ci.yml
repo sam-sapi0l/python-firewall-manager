@@ -70,12 +70,18 @@ jobs:
         with:
           python-version: "3.14"
       - run: python -m pip install -e ".[test]"
-      - name: Save the host rules
+      - name: Install UFW and fail2ban
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -q -y --no-install-recommends ufw fail2ban
+          dpkg-query -W iptables ufw fail2ban
+      - name: Save the host rules and settings
         shell: bash # stops if any command in a pipe fails
         run: |
           for variant in iptables-nft iptables-legacy ip6tables-nft ip6tables-legacy; do
             sudo "$variant-save" | sed -E 's/^#.*//; /^:/s/ \[[0-9]+:[0-9]+\]$//' > "before-$variant"
           done
+          sudo find /etc/ufw /etc/default/ufw /etc/fail2ban -type f -exec sha256sum {} + | sort > before-files
       - name: Run in a new, isolated network
         run: sudo unshare --net "$(which python)" -m pytest tests/integration/real --junitxml=report.xml
       - name: Both variants ran and no test was skipped
@@ -83,13 +89,16 @@ jobs:
           python .github/scripts/check_tests.py report report.xml
           grep -q '\[nft\]' report.xml
           grep -q '\[legacy\]' report.xml
-      - name: The host rules did not change
+          grep -q test_real_ufw report.xml
+          grep -q test_real_fail2ban report.xml
+      - name: The host rules and settings did not change
         if: always()
         shell: bash # stops if any command in a pipe fails
         run: |
           for variant in iptables-nft iptables-legacy ip6tables-nft ip6tables-legacy; do
             sudo "$variant-save" | sed -E 's/^#.*//; /^:/s/ \[[0-9]+:[0-9]+\]$//' | diff "before-$variant" -
           done
+          sudo find /etc/ufw /etc/default/ufw /etc/fail2ban -type f -exec sha256sum {} + | sort | diff before-files -
 
   test-integrity:
     name: Tests were not weakened
