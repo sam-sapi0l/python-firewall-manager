@@ -35,6 +35,7 @@ SAVED = """*filter
 :DOCKER-USER - [0:0]
 COMMIT
 """
+RULES = [f"-A INPUT -p tcp -m tcp --dport {port} -j ACCEPT" for port in range(1, 10)]
 
 FAKE_BINARY = """
 import json, os, sys
@@ -49,6 +50,8 @@ if name == "iptables-save":
     sys.stdout.write(os.environ["FAKE_SAVED"])
 elif "-L" in args:
     sys.stdout.write(os.environ["FAKE_CHAINS"])
+elif "-S" in args:
+    sys.stdout.write(os.environ["FAKE_RULES"])
 """
 
 # Runs an entry point as the given user id. Ctrl-C is simulated at the first prompt.
@@ -96,6 +99,7 @@ def firewall(monkeypatch, tmp_path):
         fail="\0",
         chains=CHAINS,
         saved=SAVED,
+        rules=list(RULES),
         policies="-P INPUT ACCEPT\n-P FORWARD ACCEPT\n-P OUTPUT ACCEPT\n",
         backups=tmp_path / "backups",
         log=tmp_path / "logs" / "iptables_manager.log",
@@ -119,8 +123,10 @@ def firewall(monkeypatch, tmp_path):
             output = state.saved
         elif "-L" in command:
             output = state.chains
-        elif "-S" in command:
+        elif command[-1] == "-S":
             output = state.policies
+        elif "-S" in command:
+            output = "\n".join(["-P INPUT ACCEPT", *state.rules])
         return subprocess.CompletedProcess(command, 0, output, "")
 
     def answer(*answers):
@@ -184,6 +190,7 @@ def cli(tmp_path):
                 "FAKE_FAIL": fail,
                 "FAKE_CHAINS": CHAINS,
                 "FAKE_SAVED": SAVED,
+                "FAKE_RULES": "\n".join(RULES),
             },
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,

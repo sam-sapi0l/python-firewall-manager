@@ -4,7 +4,11 @@ from pathlib import Path
 
 from firewall_manager.audit import write_audit_log
 from firewall_manager.commands import IPTABLES, run_command
-from firewall_manager.files import create_private_file, ensure_private_dir
+from firewall_manager.files import (
+    create_private_file,
+    ensure_private_dir,
+    read_private_file,
+)
 from firewall_manager.prompt import read_number
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -113,9 +117,10 @@ def backup_rules():
         return False
 
     print(f"Backup created successfully: {filename}")
-    write_audit_log(
-        f"BACKUP file={filename.name}"
-    )
+
+    if not write_audit_log(f"BACKUP file={filename.name}"):
+        print("No change is made while operations cannot be logged.")
+        return False
 
     return True
 
@@ -154,7 +159,7 @@ def restore_rules():
 
     # Read once, so the content tested is the content applied.
     try:
-        content = selected_backup.read_text()
+        content = read_private_file(selected_backup)
     except (OSError, UnicodeDecodeError) as error:
         print(f"Failed to read backup file: {error}")
         write_audit_log(f"FAILED RESTORE file={selected_backup.name}")

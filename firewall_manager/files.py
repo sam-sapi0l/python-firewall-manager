@@ -1,7 +1,9 @@
 import os
+import stat
 
 PRIVATE_DIR = 0o700
 PRIVATE_FILE = 0o600
+MAX_READ = 10 * 1024 * 1024
 
 
 def ensure_private_dir(path):
@@ -10,7 +12,28 @@ def ensure_private_dir(path):
     if path.is_symlink():
         raise OSError(f"{path} is a symbolic link")
 
+    if path.stat().st_uid != os.getuid():
+        raise OSError(f"{path} belongs to another user")
+
     path.chmod(PRIVATE_DIR)
+
+
+def open_own_file(path, flags):
+    """Open a plain file of the current user, never through a link."""
+    # O_NONBLOCK: opening a named pipe must not wait for the other side.
+    flags |= os.O_NOFOLLOW | os.O_NONBLOCK
+    fd = os.open(path, flags, PRIVATE_FILE)
+    info = os.fstat(fd)
+
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        problem = "is not a plain file"
+    elif info.st_uid != os.getuid():
+        problem = "belongs to another user"
+    else:
+        return fd
+
+    os.close(fd)
+    raise OSError(f"{path} {problem}")
 
 
 def create_private_file(path, content):
@@ -27,9 +50,16 @@ def create_private_file(path, content):
         raise
 
 
+def read_private_file(path):
+    with open(open_own_file(path, os.O_RDONLY)) as file:
+        if os.fstat(file.fileno()).st_size > MAX_READ:
+            raise OSError(f"{path} is too large")
+
+        return file.read()
+
+
 def append_private_line(path, line):
-    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW
-    fd = os.open(path, flags, PRIVATE_FILE)
+    fd = open_own_file(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT)
 
     with open(fd, "a") as file:
         os.fchmod(file.fileno(), PRIVATE_FILE)

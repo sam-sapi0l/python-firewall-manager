@@ -103,7 +103,19 @@ def list_rules(chain=None):
         print(output)
 
 
-def ask_rule_number():
+def read_rules(chain):
+    """Return the rules of a chain as iptables stores them, or None."""
+    success, output = run_command([*IPTABLES, "-S", chain])
+
+    if not success:
+        print("Failed to read the current rules.")
+        print(output)
+        return None
+
+    return [line for line in output.splitlines() if line.startswith("-A ")]
+
+
+def ask_rule_number(current_rules):
     try:
         rule_number = read_number("Rule number: ")
     except ValueError:
@@ -114,7 +126,22 @@ def ask_rule_number():
         print("Rule number must be greater than zero.")
         return None
 
+    if rule_number > len(current_rules):
+        print(f"Rule {rule_number} does not exist.")
+        return None
+
+    print(f"Current rule: {current_rules[rule_number - 1]}")
     return rule_number
+
+
+def rules_moved(chain, seen_rules, entry):
+    """Check, right before a change, that rule numbers still mean the same."""
+    if read_rules(chain) == seen_rules:
+        return False
+
+    print("Nothing was done: the rules were changed by another program.")
+    write_audit_log(f"FAILED {entry}")
+    return True
 
 
 def ask_filters(rule):
@@ -254,7 +281,12 @@ def update_rule():
     if chain is None:
         return
 
-    rule_number = ask_rule_number()
+    current_rules = read_rules(chain)
+
+    if current_rules is None:
+        return
+
+    rule_number = ask_rule_number(current_rules)
 
     if rule_number is None:
         return
@@ -271,6 +303,10 @@ def update_rule():
         return
 
     entry = f"UPDATE chain={chain} rule_number={rule_number} {rule.describe()}"
+
+    if rules_moved(chain, current_rules, entry):
+        return
+
     success, output = run_command(command)
 
     if success:
@@ -291,7 +327,12 @@ def delete_rule():
     if chain is None:
         return
 
-    rule_number = ask_rule_number()
+    current_rules = read_rules(chain)
+
+    if current_rules is None:
+        return
+
+    rule_number = ask_rule_number(current_rules)
 
     if rule_number is None:
         return
@@ -317,6 +358,10 @@ def delete_rule():
         return
     
     entry = f"DELETE chain={chain} rule_number={rule_number}"
+
+    if rules_moved(chain, current_rules, entry):
+        return
+
     success, output = run_command(command)
 
 

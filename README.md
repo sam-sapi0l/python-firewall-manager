@@ -13,12 +13,15 @@ is a learning project and has not been validated for production.
 - Adds and replaces rules by chain, protocol, destination port and action (ACCEPT
   or DROP)
 - Deletes rules by number
+- Shows the current rule before replacing or deleting it, and stops if the rules
+  changed in the meantime
 - Narrows a rule by source or destination address, network interface and
   connection state
 - Backs up with `iptables-save` before every change, or on demand
 - Restores a backup you choose from a list, after testing it with
   `iptables-restore --test`
-- Logs changes, backups and failures to `logs/iptables_manager.log`
+- Logs changes, backups and failures to `logs/iptables_manager.log`, and makes no
+  change if the log cannot be written
 
 ## Usage
 

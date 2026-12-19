@@ -1,0 +1,68 @@
+"""Scope: update and delete. The rule changed is the rule the user saw."""
+
+import pytest
+
+from firewall_manager import rules
+
+ACTIONS = [
+    pytest.param(
+        rules.update_rule, ("1", "2", "tcp", "443", "DROP"), "UPDATE", id="update"
+    ),
+    pytest.param(rules.delete_rule, ("1", "2"), "DELETE", id="delete"),
+]
+
+
+@pytest.mark.parametrize(("action", "answers", "name"), ACTIONS)
+def test_current_rule_is_shown(firewall, capsys, action, answers, name):
+    firewall.answer(*answers, "n")
+    action()
+    assert f"Current rule: {firewall.rules[1]}" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("action", "answers", "name"), ACTIONS)
+def test_change_stops_if_the_rules_moved(firewall, capsys, action, answers, name):
+    def another_program_inserts_a_rule(command):
+        if command == ["iptables-save"]:
+            firewall.rules.insert(0, "-A INPUT -j DROP")
+
+    firewall.after = another_program_inserts_a_rule
+    firewall.answer(*answers, "y")
+    action()
+    assert firewall.changes() == []
+    assert "changed by another program" in capsys.readouterr().out
+    assert f" FAILED {name} chain=INPUT rule_number=2" in firewall.log.read_text()
+
+
+@pytest.mark.parametrize(("action", "answers", "name"), ACTIONS)
+def test_rules_are_checked_right_before_the_change(firewall, action, answers, name):
+    firewall.answer(*answers, "y")
+    action()
+    change = firewall.calls.index(firewall.changes()[0])
+    assert firewall.calls[change - 1] == ["iptables", "-w", "5", "-S", "INPUT"]
+
+
+@pytest.mark.parametrize(("action", "answers", "name"), ACTIONS)
+def test_change_stops_if_the_rules_cannot_be_read_again(
+    firewall, action, answers, name
+):
+    def break_listing(command):
+        if command == ["iptables-save"]:
+            firewall.fail = "iptables -w 5 -S"
+
+    firewall.after = break_listing
+    firewall.answer(*answers, "y")
+    action()
+    assert firewall.changes() == []
+
+
+def test_number_past_the_last_rule_is_refused(firewall, capsys):
+    firewall.answer("1", "10")
+    rules.delete_rule()
+    assert "Rule 10 does not exist." in capsys.readouterr().out
+
+
+def test_unreadable_rules_stop_before_asking_for_a_number(firewall, capsys):
+    firewall.fail = "iptables -w 5 -S"
+    firewall.answer("1")
+    rules.delete_rule()
+    assert "Failed to read the current rules." in capsys.readouterr().out
