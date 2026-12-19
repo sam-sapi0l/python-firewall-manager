@@ -30,7 +30,7 @@ def read_tables(content):
     current = None
 
     for line in content.splitlines():
-        if not line or line.startswith("#"):
+        if not line.strip() or line.startswith("#"):
             continue
 
         if line.startswith("*"):

@@ -136,10 +136,15 @@ def ask_rule_number(current_rules):
 
 def rules_moved(chain, seen_rules, entry):
     """Check, right before a change, that rule numbers still mean the same."""
-    if read_rules(chain) == seen_rules:
+    rules_now = read_rules(chain)
+
+    if rules_now == seen_rules:
         return False
 
-    print("Nothing was done: the rules were changed by another program.")
+    if rules_now is not None:
+        print("The rules were changed by another program.")
+
+    print("Nothing was done.")
     write_audit_log(f"FAILED {entry}")
     return True
 

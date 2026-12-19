@@ -150,10 +150,12 @@ def firewall(monkeypatch, tmp_path):
         for c in state.calls
         if c == ["iptables-restore"] or {"-A", "-R", "-D"} & set(c)
     ]
+    previous_umask = os.umask(0o022)
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(backup, "BACKUP_DIR", state.backups)
     monkeypatch.setattr(audit, "LOG_DIR", state.log.parent)
-    return state
+    yield state
+    os.umask(previous_umask)
 
 
 @pytest.fixture

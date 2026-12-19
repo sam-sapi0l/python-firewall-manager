@@ -3,19 +3,22 @@ import stat
 
 PRIVATE_DIR = 0o700
 PRIVATE_FILE = 0o600
-MAX_READ = 10 * 1024 * 1024
+MAX_SIZE = 10 * 1024 * 1024
 
 
 def ensure_private_dir(path):
     path.mkdir(mode=PRIVATE_DIR, exist_ok=True)
 
-    if path.is_symlink():
-        raise OSError(f"{path} is a symbolic link")
+    # Check and change the same open directory, so it cannot be swapped in between.
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
 
-    if path.stat().st_uid != os.getuid():
-        raise OSError(f"{path} belongs to another user")
+    try:
+        if os.fstat(fd).st_uid != os.getuid():
+            raise OSError(f"{path} belongs to another user")
 
-    path.chmod(PRIVATE_DIR)
+        os.fchmod(fd, PRIVATE_DIR)
+    finally:
+        os.close(fd)
 
 
 def open_own_file(path, flags):
@@ -38,6 +41,9 @@ def open_own_file(path, flags):
 
 def create_private_file(path, content):
     """Write a new file, never replacing one. Leaves nothing behind on failure."""
+    if len(content.encode()) > MAX_SIZE:
+        raise OSError("the rules are too large to be restored later")
+
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, PRIVATE_FILE)
 
     try:
@@ -52,7 +58,12 @@ def create_private_file(path, content):
 
 def read_private_file(path):
     with open(open_own_file(path, os.O_RDONLY)) as file:
-        if os.fstat(file.fileno()).st_size > MAX_READ:
+        info = os.fstat(file.fileno())
+
+        if info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+            raise OSError(f"{path} can be changed by other users")
+
+        if info.st_size > MAX_SIZE:
             raise OSError(f"{path} is too large")
 
         return file.read()

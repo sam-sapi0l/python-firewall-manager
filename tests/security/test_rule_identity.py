@@ -61,8 +61,22 @@ def test_number_past_the_last_rule_is_refused(firewall, capsys):
     assert "Rule 10 does not exist." in capsys.readouterr().out
 
 
-def test_unreadable_rules_stop_before_asking_for_a_number(firewall, capsys):
+@pytest.mark.parametrize("action", [rules.update_rule, rules.delete_rule])
+def test_unreadable_rules_stop_before_asking_for_a_number(firewall, capsys, action):
     firewall.fail = "iptables -w 5 -S"
     firewall.answer("1")
-    rules.delete_rule()
+    action()
     assert "Failed to read the current rules." in capsys.readouterr().out
+
+
+def test_failed_check_is_not_blamed_on_another_program(firewall, capsys):
+    def break_listing(command):
+        if command == ["iptables-save"]:
+            firewall.fail = "iptables -w 5 -S"
+
+    firewall.after = break_listing
+    firewall.answer("1", "2", "y")
+    rules.delete_rule()
+    output = capsys.readouterr().out
+    assert "another program" not in output
+    assert "Nothing was done" in output
