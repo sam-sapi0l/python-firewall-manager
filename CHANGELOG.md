@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Updating and deleting no longer blame another program when `iptables` fails to
+  confirm the rule.
+
 ## 0.4.0 - 2026-12-19
 
 ### Added and changed
