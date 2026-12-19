@@ -1,3 +1,5 @@
+import re
+
 from firewall_manager.audit import write_audit_log
 from firewall_manager.backup import backup_rules
 from firewall_manager.commands import IPV4, run_command
@@ -12,6 +14,9 @@ from firewall_manager.rule import (
     parse_states,
 )
 from firewall_manager.text import has_broken_line, printable, split_lines
+
+# "Chain INPUT (policy ACCEPT)" or "Chain NAME (2 references)"
+CHAIN = re.compile(r"Chain ([^ ]+) \(")
 
 
 def get_available_chains(family=IPV4):
@@ -28,11 +33,8 @@ def get_available_chains(family=IPV4):
     chains = []
 
     for line in split_lines(output):
-        if line.startswith("Chain "):
-            parts = line.split()
-
-            if len(parts) >= 2:
-                chains.append(parts[1])
+        if match := CHAIN.match(line):
+            chains.append(match[1])
 
     return chains
 
@@ -47,7 +49,7 @@ def get_chain(family=IPV4):
     print("\n===== AVAILABLE CHAINS =====")
 
     for index, chain_name in enumerate(chains, start=1):
-        print(f"{index} - {chain_name}")
+        print(f"{index} - {printable(chain_name)}")
 
     try:
         choice = read_number("Select chain: ")
@@ -72,7 +74,7 @@ def list_chains(family=IPV4):
      print("\n===== AVAILABLE CHAINS =====")
 
      for index, chain_name in enumerate(chains, start=1):
-         print(f"{index} - {chain_name}")
+         print(f"{index} - {printable(chain_name)}")
 
 def list_rules(chain=None, family=IPV4):
     command = [
@@ -116,7 +118,7 @@ def read_rules(chain, family):
     lines = split_lines(output)
 
     if has_broken_line(lines):
-        print("A rule comment has a line break, so rules cannot be counted safely.")
+        print("A rule has a line break or a stray quote, so counting rules is not safe.")
         return None
 
     return [line for line in lines if line.startswith("-A ")]

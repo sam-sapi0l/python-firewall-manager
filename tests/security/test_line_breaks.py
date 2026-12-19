@@ -3,6 +3,7 @@
 import pytest
 
 from firewall_manager import backup, rules
+from firewall_manager.commands import IPV4
 
 PHANTOM = "-A INPUT -j DROP"
 # Python's splitlines() breaks at all of these. iptables ends rules only with "\n".
@@ -100,3 +101,52 @@ def test_separator_in_a_comment_does_not_create_a_chain(firewall):
 def test_quote_in_a_note_does_not_refuse_the_backup(firewall):
     firewall.saved = '# 24" rack\n' + firewall.saved
     assert backup.backup_rules() is True
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        '-A INPUT -i a"b -m comment --comment "a\n-A INPUT -j DROP\n#b" -j ACCEPT',
+        '-A INPUT -i a"b -m comment --comment "a\n-A INPUT \\" -j DROP" -j ACCEPT',
+        '-A INPUT -m comment --comment "a"b -j ACCEPT',
+    ],
+    ids=["hidden-by-a-note", "balanced-by-an-escape", "text-after-the-quote"],
+)
+def test_quote_outside_a_comment_cannot_hide_a_line_break(firewall, rule):
+    firewall.rules = [rule, "-A INPUT -j ACCEPT"]
+    firewall.saved = firewall.saved.replace("COMMIT", f"{rule}\nCOMMIT")
+    assert rules.read_rules("INPUT", IPV4) is None
+    assert backup.backup_rules() is False
+
+
+def test_chain_name_with_a_separator_is_not_shortened(firewall):
+    firewall.chains = "Chain INPUT\u2028lab (0 references)\n"
+    assert rules.get_available_chains() == ["INPUT\u2028lab"]
+
+
+def test_target_named_chain_is_not_a_chain(firewall):
+    firewall.chains += "Chain      tcp  --  0.0.0.0/0    0.0.0.0/0\n"
+    assert "tcp" not in rules.get_available_chains()
+
+
+def test_policy_field_is_split_only_at_spaces(firewall):
+    firewall.saved = firewall.saved.replace(
+        ":INPUT ACCEPT [0:0]", ":INPUT\u2028ACCEPT - [0:0]"
+    )
+    assert backup.backup_rules() is False
+
+
+@pytest.mark.parametrize("action", [rules.get_chain, rules.list_chains])
+def test_chain_name_cannot_control_the_terminal(firewall, capsys, action):
+    firewall.chains = "Chain \x1b[2J (0 references)\n"
+    firewall.answer("1")
+    action()
+    assert "\x1b" not in capsys.readouterr().out
+
+
+def test_backup_name_cannot_control_the_terminal(firewall, capsys):
+    firewall.backups.mkdir()
+    (firewall.backups / "\x1b[2J.rules").write_text(firewall.saved)
+    firewall.answer("1", "n")
+    backup.restore_rules()
+    assert "\x1b" not in capsys.readouterr().out

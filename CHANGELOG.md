@@ -7,7 +7,8 @@
 - A backup made for one IP version is refused by the other, even if renamed.
 - Fixed rule numbers when a comment contains a Unicode line separator. The tool
   counted a rule that did not exist, so it could show and change the wrong one.
-- Updating and deleting stop if a rule comment contains a line break.
+- Updating and deleting stop if a rule contains a line break or a stray
+  quote, because its rules cannot be counted safely.
 - A backup file appears in the list only after it is completely written.
 
 ## 0.3.0 - 2026-12-19
