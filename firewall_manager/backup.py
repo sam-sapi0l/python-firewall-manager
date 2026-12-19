@@ -1,10 +1,9 @@
-from pathlib import Path
-from datetime import datetime
 import subprocess
+from datetime import datetime
+from pathlib import Path
 
-from firewall_manager.commands import run_command
 from firewall_manager.audit import write_audit_log
-
+from firewall_manager.commands import run_command
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 BACKUP_DIR = BASE_DIR / "backups"
@@ -77,7 +76,8 @@ def restore_rules():
 
     try:
         with open(selected_backup, "r") as backup_file:
-            result = subprocess.run(
+            # Fixed command, never a shell.
+            result = subprocess.run(  # nosec B603 B607
                 ["iptables-restore"],
                 stdin=backup_file,
                 capture_output=True,

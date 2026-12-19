@@ -1,6 +1,7 @@
 import os
 import subprocess
 
+
 def check_root():
     if os.geteuid() != 0:
         print("This program must be executed as root.")
@@ -11,7 +12,8 @@ def check_root():
 
 def run_command(command):
     try:
-        result = subprocess.run(
+        # Argument list, never a shell.
+        result = subprocess.run(  # nosec B603
             command,
             capture_output=True,
             text=True,

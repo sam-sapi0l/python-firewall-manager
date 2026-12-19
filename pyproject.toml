@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "python-firewall-manager"
+version = "0.2.1.dev0"
+description = "Interactive CLI for managing iptables rules, with backup and restore."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest==9.2.0", "pytest-cov==7.1.0"]
+lint = ["bandit==1.9.4", "mypy==2.4.1", "ruff==0.17.6"]
+
+[tool.setuptools]
+packages = ["firewall_manager"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --strict-config --import-mode=importlib -ra"
+
+[tool.coverage.run]
+branch = true
+source = ["firewall_manager"]
+
+[tool.coverage.report]
+fail_under = 77
+
+[tool.bandit]
+# B404 only flags the subprocess import. Each call is still checked.
+skips = ["B404"]
+
+[tool.mypy]
+files = ["firewall_manager", ".github/scripts"]
+check_untyped_defs = true
