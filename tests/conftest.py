@@ -224,3 +224,59 @@ def cli(tmp_path):
         )
 
     return run
+
+
+@pytest.fixture
+def programs(monkeypatch, tmp_path):
+    """Scripted answers for UFW, fail2ban and systemd, and temporary UFW files."""
+    from firewall_manager import ufw
+
+    state = SimpleNamespace(calls=[], kwargs=[], answers={}, missing=set(), after=[])
+
+    def run(command, **kwargs):
+        assert isinstance(command, list), "commands must be argument lists"
+        assert not kwargs.get("shell"), "commands must not go through a shell"
+        state.calls.append(command)
+        state.kwargs.append(kwargs)
+        answer = state.answers[command[0]]
+        if state.after:
+            state.after.pop(0)()
+        if isinstance(answer, Exception):
+            raise answer
+        code, stdout, stderr = answer
+        return subprocess.CompletedProcess(command, code, stdout, stderr)
+
+    def which(name, path=""):
+        """The programs are in /usr/sbin, which is not in the PATH of every user."""
+        found = "/usr/sbin" in path.split(":") and name not in state.missing
+        return f"/usr/sbin/{name}" if found else None
+
+    state.rules = {4: tmp_path / "user.rules", 6: tmp_path / "user6.rules"}
+    state.settings = (tmp_path / "default", tmp_path / "ufw.conf")
+
+    def write_rules(version, *tuples):
+        lines = [f"### tuple ### {line}" for line in tuples]
+        state.rules[version].write_text(
+            "\n".join(["*filter", "### RULES ###", "", *lines, "", "COMMIT", ""])
+        )
+
+    state.write_rules = write_rules
+    write_rules(4)
+    write_rules(6)
+    state.settings[0].write_text('# comment\nIPV6=yes\nDEFAULT_INPUT_POLICY="DROP"\n')
+    state.settings[1].write_text("ENABLED=yes\nLOGLEVEL=low\n")
+    state.answers["ufw"] = (
+        0,
+        (
+            "Status: active\nLogging: on (low)\n"
+            "Default: deny (incoming), allow (outgoing), disabled (routed)\n"
+            "New profiles: skip\n"
+        ),
+        "",
+    )
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(shutil, "which", which)
+    monkeypatch.setattr(ufw, "RULES", state.rules)
+    monkeypatch.setattr(ufw, "SETTINGS", state.settings)
+    monkeypatch.setattr(ufw, "IPV6_SUPPORT", tmp_path)
+    return state

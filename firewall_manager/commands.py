@@ -46,7 +46,7 @@ def check_root():
     return True
 
 
-def run_command(command, stdin_text=None):
+def run_command(command, stdin_text=None, env=None):
     try:
         # Argument list, never a shell.
         result = subprocess.run(  # nosec B603
@@ -55,7 +55,8 @@ def run_command(command, stdin_text=None):
             capture_output=True,
             text=True,
             check=False,
-            timeout=TIMEOUT
+            timeout=TIMEOUT,
+            env=env
         )
 
         if result.returncode == 0:

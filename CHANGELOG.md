@@ -4,6 +4,8 @@
 
 - Updating and deleting no longer blame another program when `iptables` fails to
   confirm the rule.
+- Added the code that reads UFW rules, fail2ban bans and the state of
+  three other firewall services, for the planned desktop app. The menu does not use it yet.
 
 ## 0.4.0 - 2026-12-19
 
