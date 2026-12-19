@@ -1,6 +1,7 @@
 """Reads the addresses banned by fail2ban."""
 
 import ast
+import re
 
 from firewall_manager.programs import StatusError, read_output
 from firewall_manager.text import printable
@@ -16,7 +17,7 @@ def read_bans():
         output = read_output(["fail2ban-client", "banned"], "fail2ban")
     except StatusError as error:
         # No socket, or nothing listening on it. Other failures may be temporary.
-        if "Is fail2ban running?" in str(error) or "[Errno 111]" in str(error):
+        if re.search(r"Is fail2ban running\?|\[Errno 111\].* Unable to contact", str(error)):
             raise NotRunning(
                 "fail2ban is not running. Start it with: sudo systemctl start fail2ban"
             ) from error

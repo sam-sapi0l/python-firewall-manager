@@ -75,6 +75,8 @@ def test_unknown_status_is_an_error(programs, output):
         f"allow tcp 65536 {ANY} any {ANY} in",
         f"allow tcp 22, {ANY} any {ANY} in",
         f"allow tcp 2:1 {ANY} any {ANY} in",
+        f"allow tcp 22:22 {ANY} any {ANY} in",
+        f"allow tcp 22 {ANY} any {ANY} out\tcomment=61",
         f"allow tcp ٢٢ {ANY} any {ANY} in",
         f"allow tcp 22 anywhere any {ANY} in",
         f"allow tcp 22 ::/0 any {ANY} in",

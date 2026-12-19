@@ -66,6 +66,7 @@ def test_not_running_says_what_to_do(programs, message):
     "message",
     [
         "Permission denied to socket: /x, (you must be root)",
+        "Permission denied to socket: /[Errno 111]/x, (you must be root)",
         "[[Errno 104] Connection reset by peer] Unable to contact server. Is it running?",
     ],
 )

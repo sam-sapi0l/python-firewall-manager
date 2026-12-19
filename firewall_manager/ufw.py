@@ -63,7 +63,7 @@ def read_ufw():
     """Return the Status of UFW. Raises StatusError."""
     previous = None
 
-    # The state and the rules are read apart. Two equal reads belong together.
+    # The state and the rules are read apart, so read until nothing changes between reads.
     for _ in range(4):
         status = _read_once()
 
@@ -133,7 +133,8 @@ def read_rules(version):
 def parse_rule(text, version):
     """Read "ACTION PROTOCOL PORT TO PORT FROM [APP APP] [INTERFACES] [comment=HEX]".
 
-    Accepts what UFW accepts, or one odd rule would make all of them unreadable.
+    Accepts what UFW writes now and wrote in the past. Anything else, such as a
+    file edited by hand, is an error and not a guess.
     """
     try:
         return _parse_rule(text, version)
@@ -142,11 +143,12 @@ def parse_rule(text, version):
 
 
 def _parse_rule(text, version):
+    text, has_comment, stored = text.partition(" comment=")
     fields = text.split()
     comment = None
 
-    if fields and fields[-1].startswith("comment="):
-        comment = bytes.fromhex(fields.pop().removeprefix("comment="))
+    if has_comment:
+        comment = bytes.fromhex(stored)
 
         if not comment:
             raise ValueError("empty comment")
@@ -199,9 +201,9 @@ def _port(text):
         if not match:
             raise ValueError("unknown port")
 
-        first, last = int(match[1]), int(match[2] or match[1])
+        ports = [int(port) for port in match.groups() if port]
 
-        if not 1 <= first <= last <= 65535:
+        if min(ports) < 1 or max(ports) > 65535 or ports != sorted(set(ports)):
             raise ValueError("port out of range")
 
     return text
