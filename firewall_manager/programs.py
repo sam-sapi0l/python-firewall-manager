@@ -20,12 +20,20 @@ class NotInstalled(StatusError):
     pass
 
 
+def expect(kind, value):
+    """Return the value if it has this type. Raises TypeError."""
+    if not isinstance(value, kind) or (kind is int and isinstance(value, bool)):
+        raise TypeError(f"expected {kind}")
+
+    return value
+
+
 def read_output(command, name):
     """Return what the command prints, in English. Raises StatusError."""
     if shutil.which(command[0], path=ENVIRONMENT["PATH"]) is None:
         raise NotInstalled(f"{name} is not installed.")
 
-    success, output = run_command(command, env=ENVIRONMENT)
+    success, output = run_command(command, "", ENVIRONMENT)
 
     if not success:
         raise StatusError(f"Could not read {name}: {' '.join(output.split())}")

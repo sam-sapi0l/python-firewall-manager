@@ -3,7 +3,7 @@
 import ast
 import re
 
-from firewall_manager.programs import StatusError, read_output
+from firewall_manager.programs import StatusError, expect, read_output
 from firewall_manager.text import printable
 
 
@@ -32,24 +32,17 @@ def parse_bans(output):
 
     try:
         # literal_eval only reads values. It does not run code.
-        for entry in _expect(list, ast.literal_eval(output.strip())):
-            for jail, addresses in _expect(dict, entry).items():
-                name = printable(_expect(str, jail))
+        for entry in expect(list, ast.literal_eval(output.strip())):
+            for jail, addresses in expect(dict, entry).items():
+                name = printable(expect(str, jail))
 
                 if name in bans:
                     raise ValueError("repeated jail")
 
                 bans[name] = tuple(
-                    printable(_expect(str, address)) for address in _expect(list, addresses)
+                    printable(expect(str, address)) for address in expect(list, addresses)
                 )
     except (TypeError, ValueError, SyntaxError, MemoryError, RecursionError) as error:
         raise StatusError("The list of bans was not recognized.") from error
 
     return bans
-
-
-def _expect(kind, value):
-    if not isinstance(value, kind):
-        raise TypeError(f"expected {kind.__name__}")
-
-    return value

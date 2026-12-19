@@ -66,6 +66,9 @@ def run_command(command, stdin_text=None, env=None):
 
     except FileNotFoundError as error:
         return False, f"Command not found: {error}"
+    except OSError as error:
+        # It can also happen after the command did its work.
+        return False, f"{command[0]} failed: {error}. Check the current rules."
     except UnicodeDecodeError:
         return False, f"The output of {command[0]} is not valid text."
     except subprocess.TimeoutExpired:

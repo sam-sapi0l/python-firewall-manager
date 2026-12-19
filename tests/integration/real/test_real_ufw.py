@@ -1,7 +1,12 @@
 """Scope: the rules read from UFW are the ones real UFW stored."""
 
+from pathlib import Path
+
 import pytest
 
+from firewall_manager import client
+
+ROOT = Path(__file__).resolve().parents[3]
 UFW = "ufw.read_ufw()"
 
 
@@ -170,3 +175,21 @@ def test_same_number_of_rules_as_the_status(desktop):
     numbered = desktop.run("ufw", "status", "numbered")
     listed = [line for line in numbered.split("\n") if line.startswith("[")]
     assert len(desktop.read(UFW)["rules"]) == len(listed) == 7
+
+
+def test_helper_passes_the_real_rules_on(desktop):
+    desktop.run("ufw", "allow", "22/tcp", "comment", "ssh é")
+    desktop.run("ufw", "deny", "from", "203.0.113.5")
+    desktop.run("ufw", "--force", "enable")
+    script = (
+        f"import sys; sys.path.insert(0, {str(ROOT)!r})\n"
+        "from firewall_manager.helper import main; sys.exit(main(['status']))"
+    )
+    output = desktop.run("/usr/bin/python3", "-IBS", "-c", script)
+    ufw = client.parse_answer(0, output, "").ufw
+    assert ufw.active
+    assert [(rule.version, rule.action, rule.comment) for rule in ufw.rules] == [
+        (4, "allow", "ssh é"),
+        (4, "deny", None),
+        (6, "allow", "ssh é"),
+    ]

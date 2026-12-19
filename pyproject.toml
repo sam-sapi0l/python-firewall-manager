@@ -21,8 +21,9 @@ packages = ["firewall_manager"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# tests/integration/real changes firewall rules. It runs only in an isolated network, in CI.
-norecursedirs = ["real", ".*"]
+# These two run only in CI. tests/integration/real changes firewall rules, in an isolated
+# network. tests/integration/installed installs the helper and a permission rule.
+norecursedirs = ["real", "installed", ".*"]
 addopts = "--strict-markers --strict-config --import-mode=importlib -ra"
 
 [tool.coverage.run]
