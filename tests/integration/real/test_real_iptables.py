@@ -1,6 +1,12 @@
 """Scope: what real iptables does with the commands the CLI builds."""
 
 INPUT, FORWARD = "1", "2"
+EMPTY = """*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+:OUTPUT ACCEPT [0:0]
+COMMIT
+"""
 
 
 def test_simple_rule_is_stored_as_shown(machine):
@@ -64,7 +70,9 @@ def test_restore_brings_back_rules_chains_and_policies(machine):
 
 def test_backup_with_a_syntax_error_is_refused_by_the_test_step(machine):
     (machine.app / "backups").mkdir()
-    (machine.app / "backups" / "a.rules").write_text("*filter\nnot a rule\nCOMMIT\n")
+    (machine.app / "backups" / "a.rules").write_text(
+        EMPTY.replace("COMMIT", "not a rule\nCOMMIT")
+    )
     assert "not a valid backup" in machine.cli("7", "1", "y")
 
 
@@ -74,7 +82,7 @@ def test_backup_with_a_missing_chain_changes_nothing(machine):
     before = machine.iptables("-S")
     (machine.app / "backups").mkdir()
     (machine.app / "backups" / "a.rules").write_text(
-        "*filter\n-A INPUT -j NOWHERE\nCOMMIT\n"
+        EMPTY.replace("COMMIT", "-A INPUT -j NOWHERE\nCOMMIT")
     )
     output = machine.cli("7", "1", "y")
     assert "Rules restored successfully." not in output
@@ -82,8 +90,7 @@ def test_backup_with_a_missing_chain_changes_nothing(machine):
 
 
 def test_rejected_rule_is_reported(machine):
-    output = machine.cli("5", INPUT, "1", "y")
-    assert "Rule deleted successfully." not in output
+    assert "Failed to delete rule." in machine.cli("5", INPUT, "1", "y")
 
 
 def test_first_change_on_an_empty_firewall_has_a_usable_backup(machine):
@@ -100,4 +107,5 @@ def test_very_first_change_can_be_undone(machine):
     output = machine.fresh_cli(*create, "1", "7", "1", "y", "1")
     changed, restored = output.split("Rules restored successfully.")
     assert "dpt:22" in changed
+    assert "Chain INPUT (policy ACCEPT" in restored
     assert "dpt:22" not in restored

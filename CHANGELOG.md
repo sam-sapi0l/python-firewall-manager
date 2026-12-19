@@ -8,7 +8,8 @@
   one filter.
 - Fixed the first backup on a machine where `iptables` was never used. It was
   empty with the nft variant, so restoring it undid nothing.
-- A change is stopped if the backup is incomplete.
+- A change is stopped if the backup has no complete filter table, and such a file
+  is not restored.
 - The CLI is tested against real `iptables`, nft and legacy, in an isolated
   network.
 

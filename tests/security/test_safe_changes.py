@@ -64,7 +64,7 @@ def test_successful_change_is_logged_with_its_details(firewall):
 
 def test_restore_needs_an_explicit_yes(firewall):
     firewall.backups.mkdir()
-    (firewall.backups / "a.rules").write_text("x")
+    (firewall.backups / "a.rules").write_text(firewall.saved)
     firewall.answer("1", "no")
     backup.restore_rules()
     assert firewall.calls == []
@@ -72,7 +72,7 @@ def test_restore_needs_an_explicit_yes(firewall):
 
 def test_restore_is_aborted_when_the_current_rules_cannot_be_saved(firewall):
     firewall.backups.mkdir()
-    (firewall.backups / "a.rules").write_text("x")
+    (firewall.backups / "a.rules").write_text(firewall.saved)
     firewall.fail = "iptables-save"
     firewall.answer("1", "y")
     backup.restore_rules()
@@ -81,7 +81,7 @@ def test_restore_is_aborted_when_the_current_rules_cannot_be_saved(firewall):
 
 def test_restore_rejects_number_zero(firewall):
     firewall.backups.mkdir()
-    (firewall.backups / "a.rules").write_text("x")
+    (firewall.backups / "a.rules").write_text(firewall.saved)
     firewall.answer("0")
     backup.restore_rules()
     assert firewall.calls == []
@@ -94,7 +94,7 @@ def test_root_check_refuses_other_users(monkeypatch):
 
 def test_restore_rejects_a_number_past_the_end(firewall, capsys):
     firewall.backups.mkdir()
-    (firewall.backups / "a.rules").write_text("x")
+    (firewall.backups / "a.rules").write_text(firewall.saved)
     firewall.answer("2")
     backup.restore_rules()
     assert "Invalid backup number." in capsys.readouterr().out

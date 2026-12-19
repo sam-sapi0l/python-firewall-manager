@@ -8,7 +8,7 @@ from firewall_manager import backup
 @pytest.fixture
 def stored(firewall):
     firewall.backups.mkdir()
-    (firewall.backups / "a.rules").write_text("*filter\nCOMMIT\n")
+    (firewall.backups / "a.rules").write_text(firewall.saved)
     firewall.answer("1", "y")
     return firewall
 
@@ -38,10 +38,25 @@ def test_content_applied_is_the_content_tested(stored):
 
     stored.after = swap_file_after_test
     backup.restore_rules()
-    assert stored.stdin == ["*filter\nCOMMIT\n", "*filter\nCOMMIT\n"]
+    assert stored.stdin == [stored.saved] * 2
 
 
 def test_binary_file_is_refused(stored):
     (stored.backups / "a.rules").write_bytes(b"\xff\xfe\x00")
     backup.restore_rules()
     assert stored.calls == []
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param("", id="empty-backup-from-older-versions"),
+        pytest.param("*nat\n:PREROUTING ACCEPT [0:0]\nCOMMIT\n", id="no-filter-table"),
+        pytest.param("*filter\n:INPUT ACCEPT [0:0]\n", id="truncated"),
+    ],
+)
+def test_incomplete_backup_is_refused_before_any_command(stored, capsys, content):
+    (stored.backups / "a.rules").write_text(content)
+    backup.restore_rules()
+    assert stored.calls == []
+    assert "not a valid backup" in capsys.readouterr().out

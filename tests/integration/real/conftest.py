@@ -5,6 +5,7 @@ Not part of the default run. CI starts it with: sudo unshare --net ... pytest te
 
 import os
 import shutil
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -15,15 +16,20 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 REAL_POPEN = subprocess.Popen
 
+sys.path.insert(0, str(Path(__file__).parent))
+from isolation import refusal
+
 
 def pytest_configure():
-    """Stop before any test unless this is root in its own network namespace."""
-    if os.geteuid() != 0:
-        pytest.exit(
-            "tests/integration/real needs root inside a network namespace", returncode=2
-        )
-    if os.readlink("/proc/self/ns/net") == os.readlink("/proc/1/ns/net"):
-        pytest.exit("refusing to run in the host network namespace", returncode=2)
+    """Stop before any test unless this is root in a new, empty network namespace."""
+    reason = refusal(
+        os.geteuid(),
+        os.readlink("/proc/self/ns/net"),
+        os.readlink("/proc/1/ns/net") if os.geteuid() == 0 else "",
+        [name for _, name in socket.if_nameindex()],
+    )
+    if reason:
+        pytest.exit(f"refusing to run: {reason}", returncode=2)
 
 
 @pytest.fixture(params=["nft", "legacy"])

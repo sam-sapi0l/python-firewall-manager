@@ -32,7 +32,7 @@ def test_rule_number_must_be_plain_digits(firewall):
 
 def test_backup_number_must_be_plain_digits(firewall):
     firewall.backups.mkdir()
-    (firewall.backups / "a.rules").write_text("x")
+    (firewall.backups / "a.rules").write_text(firewall.saved)
     firewall.answer("١", "y")
     backup.restore_rules()
     assert firewall.calls == []

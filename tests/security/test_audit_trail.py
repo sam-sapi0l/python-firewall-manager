@@ -50,7 +50,7 @@ def test_failed_backup_is_logged(firewall):
 
 def test_rejected_restore_is_logged(firewall):
     firewall.backups.mkdir()
-    (firewall.backups / "a.rules").write_text("x")
+    (firewall.backups / "a.rules").write_text(firewall.saved)
     firewall.fail = "iptables-restore --test"
     firewall.answer("1", "y")
     backup.restore_rules()
@@ -59,7 +59,7 @@ def test_rejected_restore_is_logged(firewall):
 
 def test_restore_that_fails_while_applying_is_logged(firewall):
     firewall.backups.mkdir()
-    (firewall.backups / "a.rules").write_text("x")
+    (firewall.backups / "a.rules").write_text(firewall.saved)
     firewall.answer("1", "y")
 
     def fail_next(command):
