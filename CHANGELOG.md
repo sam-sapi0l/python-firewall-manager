@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 - 2026-12-19
+
+### Added and changed
 
 - Rewrote the README. The old one gave a wrong install command.
 - Added a license, a security policy and this changelog.
