@@ -44,16 +44,20 @@ def create_private_file(path, content):
     if len(content.encode()) > MAX_SIZE:
         raise OSError("the rules are too large to be restored later")
 
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, PRIVATE_FILE)
+    # Write under another name, so the final one only appears when complete.
+    partial = path.with_name(f".{path.name}.partial")
+    fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, PRIVATE_FILE)
 
     try:
         with open(fd, "w") as file:
             file.write(content)
             file.flush()
             os.fsync(file.fileno())
-    except OSError:
-        path.unlink()
-        raise
+
+        # Unlike a rename, a link fails if the name is taken.
+        os.link(partial, path)
+    finally:
+        partial.unlink()
 
 
 def read_private_file(path):

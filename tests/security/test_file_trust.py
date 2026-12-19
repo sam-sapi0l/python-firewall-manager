@@ -130,3 +130,45 @@ def test_log_that_fails_after_the_change_is_announced(firewall, capsys):
     output = capsys.readouterr().out
     assert "Rule created successfully." in output
     assert "Warning: this operation was not logged" in output
+
+
+def test_log_file_of_another_user_is_refused_in_an_own_directory(firewall, monkeypatch):
+    firewall.log.parent.mkdir()
+    firewall.log.write_text("")
+    foreign = firewall.log.stat()
+    real_fstat = os.fstat
+
+    def fstat(fd):
+        info = real_fstat(fd)
+        if info.st_ino != foreign.st_ino:
+            return info
+        fields = list(info)
+        fields[4] += 1  # st_uid
+        return os.stat_result(fields)
+
+    monkeypatch.setattr(os, "fstat", fstat)
+    assert audit.write_audit_log("TEST") is False
+    assert firewall.log.read_text() == ""
+
+
+def test_backup_appears_only_when_complete(tmp_path, monkeypatch):
+    seen = []
+    real_fsync = os.fsync
+
+    def fsync(fd):
+        seen.append([path.name for path in tmp_path.glob("*.rules")])
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", fsync)
+    files.create_private_file(tmp_path / "a.rules", "content")
+    assert seen[0] == []
+    assert [path.name for path in tmp_path.iterdir()] == ["a.rules"]
+    assert files.read_private_file(tmp_path / "a.rules") == "content"
+
+
+def test_existing_backup_is_never_replaced(tmp_path):
+    (tmp_path / "a.rules").write_text("old")
+    with pytest.raises(FileExistsError):
+        files.create_private_file(tmp_path / "a.rules", "new")
+    assert [path.name for path in tmp_path.iterdir()] == ["a.rules"]
+    assert (tmp_path / "a.rules").read_text() == "old"

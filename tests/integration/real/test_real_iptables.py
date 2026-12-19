@@ -118,3 +118,38 @@ def test_very_first_change_can_be_undone(machine):
     assert "dpt:22" in changed
     assert "Chain INPUT (policy ACCEPT" in restored
     assert "dpt:22" not in restored
+
+
+def test_line_separator_in_a_comment_does_not_shift_rule_numbers(machine):
+    comment = "a\u2028-A INPUT -j DROP"
+    machine.iptables(
+        "-A", "INPUT", "-m", "comment", "--comment", comment, "-j", "ACCEPT"
+    )
+    machine.iptables("-A", "INPUT", "-s", "192.0.2.7", "-j", "DROP")
+    output = machine.cli("5", INPUT, "2", "y")
+    assert "Current rule: -A INPUT -s 192.0.2.7/32 -j DROP" in output
+    [left] = [line for line in machine.iptables("-S", "INPUT") if "-A" in line]
+    assert "a\u2028" in left
+
+
+def test_newline_in_a_comment_stops_numbered_changes(machine):
+    comment = "a\n-A INPUT -j DROP\nb"
+    machine.iptables(
+        "-A", "INPUT", "-m", "comment", "--comment", comment, "-j", "ACCEPT"
+    )
+    before = machine.iptables("-S")
+    assert "line break" in machine.cli("5", INPUT, "2", "y")
+    assert machine.iptables("-S") == before
+
+
+def test_ambiguous_quotes_never_select_the_wrong_rule(machine):
+    """An interface named with a quote pairs with the quote that opens the comment."""
+    comment = " a\n-A INPUT -j DROP\n#b"
+    machine.iptables(
+        *("-A", "INPUT", "-i", '"', "-m", "comment", "--comment", comment),
+        *("-j", "ACCEPT"),
+    )
+    machine.iptables("-A", "INPUT", "-s", "192.0.2.7", "-j", "DROP")
+    before = machine.iptables("-S")
+    assert "cannot be identified" in machine.cli("5", INPUT, "2", "y")
+    assert machine.iptables("-S") == before

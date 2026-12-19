@@ -1,3 +1,5 @@
+import re
+
 from firewall_manager.audit import write_audit_log
 from firewall_manager.backup import backup_rules
 from firewall_manager.commands import IPV4, run_command
@@ -11,6 +13,10 @@ from firewall_manager.rule import (
     parse_interface,
     parse_states,
 )
+from firewall_manager.text import has_broken_line, printable, split_lines
+
+# "Chain INPUT (policy ACCEPT)" or "Chain NAME (2 references)"
+CHAIN = re.compile(r"Chain ([^ ]+) \(")
 
 
 def get_available_chains(family=IPV4):
@@ -26,12 +32,9 @@ def get_available_chains(family=IPV4):
 
     chains = []
 
-    for line in output.splitlines():
-        if line.startswith("Chain "):
-            parts = line.split()
-
-            if len(parts) >= 2:
-                chains.append(parts[1])
+    for line in split_lines(output):
+        if match := CHAIN.match(line):
+            chains.append(match[1])
 
     return chains
 
@@ -46,7 +49,7 @@ def get_chain(family=IPV4):
     print("\n===== AVAILABLE CHAINS =====")
 
     for index, chain_name in enumerate(chains, start=1):
-        print(f"{index} - {chain_name}")
+        print(f"{index} - {printable(chain_name)}")
 
     try:
         choice = read_number("Select chain: ")
@@ -71,7 +74,7 @@ def list_chains(family=IPV4):
      print("\n===== AVAILABLE CHAINS =====")
 
      for index, chain_name in enumerate(chains, start=1):
-         print(f"{index} - {chain_name}")
+         print(f"{index} - {printable(chain_name)}")
 
 def list_rules(chain=None, family=IPV4):
     command = [
@@ -97,7 +100,7 @@ def list_rules(chain=None, family=IPV4):
     success, output = run_command(command)
 
     if success:
-        print(output)
+        print("\n".join(printable(line) for line in split_lines(output)))
     else:
         print("Failed to list rules.")
         print(output)
@@ -112,10 +115,22 @@ def read_rules(chain, family):
         print(output)
         return None
 
-    return [line for line in output.splitlines() if line.startswith("-A ")]
+    lines = split_lines(output)
+
+    if has_broken_line(lines):
+        print("A rule has a line break or a stray quote, so counting rules is not safe.")
+        return None
+
+    return [line for line in lines if line.startswith("-A ")]
 
 
-def ask_rule_number(current_rules):
+def is_rule(chain, rule_number, rule, family):
+    """Let iptables count too. Unusual names and comments can make the text ambiguous."""
+    success, output = run_command([*family.command, "-S", chain, str(rule_number)])
+    return success and split_lines(output) == [rule]
+
+
+def ask_rule_number(chain, current_rules, family):
     try:
         rule_number = read_number("Rule number: ")
     except ValueError:
@@ -130,15 +145,22 @@ def ask_rule_number(current_rules):
         print(f"Rule {rule_number} does not exist.")
         return None
 
-    print(f"Current rule: {current_rules[rule_number - 1]}")
+    rule = current_rules[rule_number - 1]
+
+    if not is_rule(chain, rule_number, rule, family):
+        print(f"Rule {rule_number} cannot be identified safely.")
+        return None
+
+    print(f"Current rule: {printable(rule)}")
     return rule_number
 
 
-def rules_moved(chain, seen_rules, entry, family):
+def rules_moved(chain, rule_number, seen_rules, entry, family):
     """Check, right before a change, that rule numbers still mean the same."""
+    same_rule = is_rule(chain, rule_number, seen_rules[rule_number - 1], family)
     rules_now = read_rules(chain, family)
 
-    if rules_now == seen_rules:
+    if same_rule and rules_now == seen_rules:
         return False
 
     if rules_now is not None:
@@ -234,7 +256,7 @@ def confirm_rule(position, chain, family):
         command = [*family.command, *position, *rule.arguments()]
 
         print("\nCommand to be executed:")
-        print(" ".join(command))
+        print(printable(" ".join(command)))
 
         confirm = input("Apply this rule? (y/n, f to set filters): ").lower()
 
@@ -294,7 +316,7 @@ def update_rule(family=IPV4):
     if current_rules is None:
         return
 
-    rule_number = ask_rule_number(current_rules)
+    rule_number = ask_rule_number(chain, current_rules, family)
 
     if rule_number is None:
         return
@@ -312,7 +334,7 @@ def update_rule(family=IPV4):
 
     entry = f"UPDATE{family.log_field} chain={chain} rule_number={rule_number} {rule.describe()}"
 
-    if rules_moved(chain, current_rules, entry, family):
+    if rules_moved(chain, rule_number, current_rules, entry, family):
         return
 
     success, output = run_command(command)
@@ -340,7 +362,7 @@ def delete_rule(family=IPV4):
     if current_rules is None:
         return
 
-    rule_number = ask_rule_number(current_rules)
+    rule_number = ask_rule_number(chain, current_rules, family)
 
     if rule_number is None:
         return
@@ -353,7 +375,7 @@ def delete_rule(family=IPV4):
     ]
 
     print("\n===== RULE PREVIEW =====")
-    print(" ".join(command))
+    print(printable(" ".join(command)))
 
     confirm = input("Apply this rule? (y/n): ").lower()
 
@@ -367,7 +389,7 @@ def delete_rule(family=IPV4):
     
     entry = f"DELETE{family.log_field} chain={chain} rule_number={rule_number}"
 
-    if rules_moved(chain, current_rules, entry, family):
+    if rules_moved(chain, rule_number, current_rules, entry, family):
         return
 
     success, output = run_command(command)

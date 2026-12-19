@@ -65,7 +65,9 @@ def machine(request, tmp_path):
         code, output = execute([program, *arguments])
         assert code == 0, output
         # Lines starting with "#" are notices, such as "legacy tables present".
-        return [line for line in output.splitlines() if not line.startswith("#")]
+        return [
+            line for line in output.rstrip("\n").split("\n") if not line.startswith("#")
+        ]
 
     def cli(*answers, prefix=()):
         code, output = execute(
