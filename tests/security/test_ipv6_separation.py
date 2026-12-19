@@ -208,9 +208,28 @@ def test_log_tells_ipv6_backup_and_restore_apart(firewall):
     ]
 
 
-def test_failed_ipv6_restore_is_logged_as_ipv6(firewall):
+@pytest.mark.parametrize("problem", ["unreadable", "refused", "not-applied"])
+def test_failed_ipv6_restore_is_logged_as_ipv6(firewall, capsys, problem):
     firewall.backups.mkdir()
-    (firewall.backups / "ip6tables_backup_a.rules").write_text("")
+    file = firewall.backups / "ip6tables_backup_a.rules"
+    file.write_text(IPV6_MARK + firewall.saved)
+    message = {
+        "unreadable": "Failed to read backup file",
+        "refused": "not a valid backup",
+        "not-applied": "Failed to restore rules",
+    }[problem]
+
+    def fail_after_the_test(command):
+        firewall.fail = "ip6tables-restore"
+
+    if problem == "unreadable":
+        file.chmod(0o622)
+    elif problem == "refused":
+        firewall.fail = "ip6tables-restore --test"
+    else:
+        firewall.after = fail_after_the_test
+
     firewall.answer("1", "y")
     backup.restore_rules(IPV6)
+    assert message in capsys.readouterr().out
     assert "FAILED RESTORE family=ipv6 file=" in firewall.log.read_text()
