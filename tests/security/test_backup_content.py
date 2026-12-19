@@ -54,6 +54,9 @@ HEAD = "*filter\n:INPUT ACCEPT [0:0]\n:FORWARD ACCEPT [0:0]\n:OUTPUT ACCEPT [0:0
             HEAD.replace(":OUTPUT ACCEPT [0:0]\n", "") + "COMMIT\n",
             id="one-policy-missing",
         ),
+        pytest.param(
+            HEAD.replace("INPUT ACCEPT", "INPUT -") + "COMMIT\n", id="no-policy"
+        ),
         pytest.param(HEAD + "*nat\nCOMMIT\nCOMMIT\n", id="nested-tables"),
         pytest.param(HEAD + "COMMIT\n-A INPUT -j DROP\n", id="rule-outside-a-table"),
         pytest.param(HEAD + "COMMIT\n" + HEAD + "COMMIT\n", id="filter-twice"),

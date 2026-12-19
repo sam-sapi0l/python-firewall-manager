@@ -6,15 +6,15 @@ from firewall_manager import backup, menu, rules
 from firewall_manager.commands import IPV4, IPV6
 from firewall_manager.rule import parse_address
 
-# Menu option and answers. The last group restores the only backup on the list.
+# Menu option and answers, and how many changes they make. The last group restores the only backup on the list.
 OPERATIONS = [
-    pytest.param(("1",), id="list-rules"),
-    pytest.param(("2",), id="list-chains"),
-    pytest.param(("3", "1", "tcp", "443", "ACCEPT", "y"), id="create"),
-    pytest.param(("4", "1", "2", "tcp", "443", "DROP", "y"), id="update"),
-    pytest.param(("5", "1", "2", "y"), id="delete"),
-    pytest.param(("6",), id="backup"),
-    pytest.param(("6", "7", "1", "y"), id="restore"),
+    pytest.param(("1",), 0, id="list-rules"),
+    pytest.param(("2",), 0, id="list-chains"),
+    pytest.param(("3", "1", "tcp", "443", "ACCEPT", "y"), 1, id="create"),
+    pytest.param(("4", "1", "2", "tcp", "443", "DROP", "y"), 1, id="update"),
+    pytest.param(("5", "1", "2", "y"), 1, id="delete"),
+    pytest.param(("6",), 0, id="backup"),
+    pytest.param(("6", "7", "1", "y"), 1, id="restore"),
 ]
 
 
@@ -22,13 +22,16 @@ OPERATIONS = [
 @pytest.mark.parametrize(
     ("switch", "program"), [((), "iptables"), (("8",), "ip6tables")], ids=["v4", "v6"]
 )
-@pytest.mark.parametrize("answers", OPERATIONS)
-def test_each_operation_uses_one_family_only(firewall, switch, program, answers, saved):
+@pytest.mark.parametrize(("answers", "changes"), OPERATIONS)
+def test_each_operation_uses_one_family_only(
+    firewall, switch, program, answers, changes, saved
+):
     if saved == "unused":
         firewall.saved = ""
     firewall.answer(*switch, *answers, "0")
     menu.menu_options()
     assert firewall.calls
+    assert len(firewall.changes()) == changes
     assert {call[0].split("-")[0] for call in firewall.calls} == {program}
 
 
@@ -151,3 +154,63 @@ def test_changed_ipv6_rules_stop_the_change(firewall):
     firewall.answer("1", "2", "y")
     rules.delete_rule(IPV6)
     assert firewall.changes() == []
+
+
+IPV6_MARK = "# family=ipv6\n"
+
+
+@pytest.mark.parametrize(
+    ("family", "name", "mark"),
+    [
+        (IPV4, "old.rules", IPV6_MARK),
+        (IPV4, "iptables_backup_a.rules", IPV6_MARK),
+        (IPV6, "ip6tables_backup_a.rules", ""),
+    ],
+    ids=["v6-as-unknown-name", "v6-as-v4", "v4-as-v6"],
+)
+def test_renamed_backup_of_the_other_family_is_refused(
+    firewall, capsys, family, name, mark
+):
+    """With policies only, the same content is valid for both programs."""
+    firewall.backups.mkdir()
+    (firewall.backups / name).write_text(mark + firewall.saved)
+    firewall.answer("1", "y")
+    backup.restore_rules(family)
+    assert firewall.calls == []
+    assert f"not an {family.name} backup" in capsys.readouterr().out
+
+
+def test_backup_created_while_listing_is_not_offered_to_the_other_family(
+    firewall, monkeypatch
+):
+    firewall.backups.mkdir()
+    (firewall.backups / "iptables_backup_a.rules").write_text(firewall.saved)
+    glob = type(firewall.backups).glob
+
+    def glob_then_create(path, pattern):
+        found = list(glob(path, pattern))
+        (firewall.backups / "ip6tables_backup_b.rules").write_text(firewall.saved)
+        return found
+
+    monkeypatch.setattr(type(firewall.backups), "glob", glob_then_create)
+    names = [path.name for path in backup.list_backups(IPV4)]
+    assert names == ["iptables_backup_a.rules"]
+
+
+def test_log_tells_ipv6_backup_and_restore_apart(firewall):
+    firewall.answer("8", "6", "7", "1", "y", "0")
+    menu.menu_options()
+    entries = [line.split(" ", 2)[2] for line in firewall.log.read_text().splitlines()]
+    assert [entry.split(" file=")[0] for entry in entries] == [
+        "BACKUP family=ipv6",
+        "BACKUP family=ipv6",
+        "RESTORE family=ipv6",
+    ]
+
+
+def test_failed_ipv6_restore_is_logged_as_ipv6(firewall):
+    firewall.backups.mkdir()
+    (firewall.backups / "ip6tables_backup_a.rules").write_text("")
+    firewall.answer("1", "y")
+    backup.restore_rules(IPV6)
+    assert "FAILED RESTORE family=ipv6 file=" in firewall.log.read_text()

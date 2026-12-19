@@ -15,6 +15,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 BACKUP_DIR = BASE_DIR / "backups"
 
 
+# First line of IPv6 backups. A backup without it is for IPv4.
+IPV6_MARK = "# family=ipv6"
+
 UNUSED_POLICIES = ["-P INPUT ACCEPT", "-P FORWARD ACCEPT", "-P OUTPUT ACCEPT"]
 UNUSED_FILTER_TABLE = """*filter
 :INPUT ACCEPT [0:0]
@@ -49,8 +52,11 @@ def read_tables(content):
 
 def has_filter_table(tables):
     """True if the tables can replace the whole filter table, policies included."""
-    chains = [line.split()[0] for line in tables.get("*filter", [])]
-    return all(f":{chain}" in chains for chain in ("INPUT", "FORWARD", "OUTPUT"))
+    policies = [line.split()[:2] for line in tables.get("*filter", [])]
+    return all(
+        [f":{chain}", "ACCEPT"] in policies or [f":{chain}", "DROP"] in policies
+        for chain in ("INPUT", "FORWARD", "OUTPUT")
+    )
 
 
 def complete_rules(content, family):
@@ -109,6 +115,9 @@ def backup_rules(family=IPV4):
         write_audit_log(f"FAILED BACKUP{family.log_field}")
         return False
 
+    if family == IPV6:
+        content = f"{IPV6_MARK}\n{content}"
+
     try:
         filename = save_backup(content, family)
     except OSError as error:
@@ -118,7 +127,7 @@ def backup_rules(family=IPV4):
 
     print(f"Backup created successfully: {filename}")
 
-    if not write_audit_log(f"BACKUP file={filename.name}"):
+    if not write_audit_log(f"BACKUP{family.log_field} file={filename.name}"):
         print("No change is made while operations cannot be logged.")
         return False
 
@@ -127,12 +136,11 @@ def backup_rules(family=IPV4):
 
 def list_backups(family):
     """Return the backups of one family. Any other name is an IPv4 backup."""
-    ipv6 = set(BACKUP_DIR.glob(f"{IPV6.program}_*.rules"))
-
-    if family == IPV6:
-        return sorted(ipv6)
-
-    return sorted(set(BACKUP_DIR.glob("*.rules")) - ipv6)
+    return sorted(
+        path
+        for path in BACKUP_DIR.glob("*.rules")
+        if path.name.startswith(f"{IPV6.program}_") == (family == IPV6)
+    )
 
 
 def restore_rules(family=IPV4):
@@ -172,12 +180,15 @@ def restore_rules(family=IPV4):
         content = read_private_file(selected_backup)
     except (OSError, UnicodeDecodeError) as error:
         print(f"Failed to read backup file: {error}")
-        write_audit_log(f"FAILED RESTORE file={selected_backup.name}")
+        write_audit_log(f"FAILED RESTORE{family.log_field} file={selected_backup.name}")
         return
 
     tables = read_tables(content)
 
-    if tables is None or not has_filter_table(tables):
+    # The name can change, and the same rules can be valid for both versions.
+    if content.startswith(f"{IPV6_MARK}\n") != (family == IPV6):
+        success, output = False, f"This is not an {family.name} backup."
+    elif tables is None or not has_filter_table(tables):
         success, output = False, "The filter table is missing or incomplete."
     else:
         success, output = run_command([family.restore, "--test"], content)
@@ -185,7 +196,7 @@ def restore_rules(family=IPV4):
     if not success:
         print("Restore aborted because this is not a valid backup.")
         print(output)
-        write_audit_log(f"FAILED RESTORE file={selected_backup.name}")
+        write_audit_log(f"FAILED RESTORE{family.log_field} file={selected_backup.name}")
         return
 
     if not backup_rules(family):
@@ -196,8 +207,8 @@ def restore_rules(family=IPV4):
 
     if success:
         print("Rules restored successfully.")
-        write_audit_log(f"RESTORE file={selected_backup.name}")
+        write_audit_log(f"RESTORE{family.log_field} file={selected_backup.name}")
     else:
         print("Failed to restore rules.")
         print(output)
-        write_audit_log(f"FAILED RESTORE file={selected_backup.name}")
+        write_audit_log(f"FAILED RESTORE{family.log_field} file={selected_backup.name}")

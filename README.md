@@ -1,8 +1,8 @@
 # Python Firewall Manager
 
-A small interactive CLI for managing `iptables` and `ip6tables` rules on Linux. Before it adds,
-replaces or deletes a rule, it shows the exact command, asks for confirmation
-and saves the current rules.
+A small interactive CLI for managing `iptables` and `ip6tables` rules on Linux.
+Before it adds, replaces or deletes a rule, it shows the exact command, asks for
+confirmation and saves the current rules.
 
 I built it to practice Python automation and Linux firewall administration. It
 is a learning project and has not been validated for production.
@@ -15,18 +15,19 @@ is a learning project and has not been validated for production.
   or DROP)
 - Deletes rules by number
 - Shows the current rule before replacing or deleting it, and checks right before
-  the change that the chain is still the same
+  the change that the rules of that chain are still the same
 - Narrows a rule by source or destination address, network interface and
   connection state
 - Backs up with `iptables-save` before every change, or on demand
 - Restores a backup you choose from a list, after testing it with
-  `iptables-restore --test`
+  `iptables-restore --test`. IPv6 uses the `ip6tables` versions of both commands
 - Logs changes, backups and failures to `logs/iptables_manager.log`. If the
   log cannot be written, no change is started
 
 ## Usage
 
-Requires Linux, Python 3.10 or newer, `iptables` (`ip6tables` for IPv6) and root. There are no Python dependencies.
+Requires Linux, Python 3.10 or newer, `iptables` (`ip6tables` for IPv6) and root.
+There are no Python dependencies.
 
 ```bash
 git clone https://github.com/sam-sapi0l/python-firewall-manager.git

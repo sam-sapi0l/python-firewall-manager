@@ -16,7 +16,9 @@ def parse_address(text, version=4):
     error = ValueError(f"Invalid address. Use {example}.")
     _, slash, prefix = text.partition("/")
 
-    if slash and not re.fullmatch(r"[0-9]{1,3}", prefix):
+    digits = r"[0-9]{1,2}" if version == 4 else r"[0-9]{1,3}"
+
+    if slash and not re.fullmatch(digits, prefix):
         raise error
 
     # A zone, as in fe80::1%eth0, is not part of what ip6tables can match.

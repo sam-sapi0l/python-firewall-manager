@@ -66,11 +66,14 @@ def test_unused_ipv6_firewall_is_saved_as_an_empty_filter_table(firewall):
     firewall.saved = ""
     assert backup.backup_rules(IPV6) is True
     assert firewall.calls[-1] == ["ip6tables", "-w", "5", "-S"]
+    [saved] = firewall.backups.iterdir()
+    assert saved.read_text() == "# family=ipv6\n" + backup.UNUSED_FILTER_TABLE
 
 
 def test_restore(firewall):
+    content = "# family=ipv6\n" + firewall.saved
     firewall.backups.mkdir()
-    (firewall.backups / "ip6tables_backup_a.rules").write_text(firewall.saved)
+    (firewall.backups / "ip6tables_backup_a.rules").write_text(content)
     firewall.answer("1", "y")
     backup.restore_rules(IPV6)
     assert firewall.calls == [
@@ -78,6 +81,7 @@ def test_restore(firewall):
         ["ip6tables-save"],
         ["ip6tables-restore"],
     ]
+    assert firewall.stdin == [content, content]
 
 
 def test_menu_switches_both_ways_and_names_the_active_family(firewall, capsys):

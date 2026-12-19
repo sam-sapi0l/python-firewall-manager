@@ -27,6 +27,7 @@ def refused(firewall, capsys, *answers):
         pytest.param("192.0.2.256", id="octet-out-of-range"),
         pytest.param("192.0.2.1/33", id="prefix-out-of-range"),
         pytest.param("192.0.2.1/255.255.255.0", id="netmask-notation"),
+        pytest.param("192.0.2.1/024", id="three-digit-prefix"),
         pytest.param("192.0.2.010", id="leading-zero-octal"),
         pytest.param("2001:db8::1", id="ipv6"),
         pytest.param("example.com", id="hostname-needs-dns"),
