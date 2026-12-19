@@ -10,6 +10,11 @@
   empty with the nft variant, so restoring it undid nothing.
 - A change is stopped if the backup has no complete filter table, and such a file
   is not restored.
+- Updating and deleting show the current rule first, and stop if the chain
+  changed by the time you confirm.
+- No change is started if the log cannot be written.
+- Backups and logs that are links, special files, or belong to another user are
+  refused, and so are backups that other users can change.
 - The CLI is tested against real `iptables`, nft and legacy, in an isolated
   network.
 

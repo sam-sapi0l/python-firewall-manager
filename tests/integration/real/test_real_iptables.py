@@ -89,8 +89,17 @@ def test_backup_with_a_missing_chain_changes_nothing(machine):
     assert machine.iptables("-S") == before
 
 
-def test_rejected_rule_is_reported(machine):
-    assert "Failed to delete rule." in machine.cli("5", INPUT, "1", "y")
+def test_rule_number_past_the_end_changes_nothing(machine):
+    machine.iptables("-A", "INPUT", "-p", "tcp", "--dport", "22", "-j", "ACCEPT")
+    before = machine.iptables("-S")
+    assert "Rule 2 does not exist." in machine.cli("5", INPUT, "2")
+    assert machine.iptables("-S") == before
+
+
+def test_chosen_rule_is_shown_as_iptables_stores_it(machine):
+    machine.iptables("-A", "INPUT", "-p", "tcp", "--dport", "22", "-j", "ACCEPT")
+    output = machine.cli("5", INPUT, "1", "n")
+    assert "Current rule: -A INPUT -p tcp -m tcp --dport 22 -j ACCEPT" in output
 
 
 def test_first_change_on_an_empty_firewall_has_a_usable_backup(machine):

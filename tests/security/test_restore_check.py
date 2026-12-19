@@ -53,6 +53,7 @@ def test_binary_file_is_refused(stored):
         pytest.param("", id="empty-backup-from-older-versions"),
         pytest.param("*nat\n:PREROUTING ACCEPT [0:0]\nCOMMIT\n", id="no-filter-table"),
         pytest.param("*filter\n:INPUT ACCEPT [0:0]\n", id="truncated"),
+        pytest.param("*filter\n   \nCOMMIT\n", id="blank-line-with-spaces"),
     ],
 )
 def test_incomplete_backup_is_refused_before_any_command(stored, capsys, content):

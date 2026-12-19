@@ -8,6 +8,7 @@ LOG_DIR = BASE_DIR / "logs"
 
 
 def write_audit_log(message):
+    """Add an entry. Returns False, after a warning, if it could not be written."""
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     # One entry per line: a file name with a line break must not add entries.
@@ -18,3 +19,6 @@ def write_audit_log(message):
         append_private_line(LOG_DIR / "iptables_manager.log", f"{timestamp} {message}")
     except OSError as error:
         print(f"Warning: this operation was not logged: {error}")
+        return False
+
+    return True
