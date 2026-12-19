@@ -50,6 +50,8 @@ if name.endswith("-save"):
     sys.stdout.write(os.environ["FAKE_SAVED"])
 elif "-L" in args:
     sys.stdout.write(os.environ["FAKE_CHAINS"])
+elif "-S" in args and args[-1].isdigit():
+    print(os.environ["FAKE_RULES"].splitlines()[int(args[-1]) - 1])
 elif "-S" in args:
     sys.stdout.write(os.environ["FAKE_RULES"])
 """
@@ -125,6 +127,8 @@ def firewall(monkeypatch, tmp_path):
             output = state.chains
         elif command[-1] == "-S":
             output = state.policies
+        elif "-S" in command and command[-1].isdigit():
+            output = state.rules[int(command[-1]) - 1] + "\n"
         elif "-S" in command:
             output = "\n".join(["-P INPUT ACCEPT", *state.rules])
         return subprocess.CompletedProcess(command, 0, output, "")

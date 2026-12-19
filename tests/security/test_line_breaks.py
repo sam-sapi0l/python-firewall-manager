@@ -109,8 +109,16 @@ def test_quote_in_a_note_does_not_refuse_the_backup(firewall):
         '-A INPUT -i a"b -m comment --comment "a\n-A INPUT -j DROP\n#b" -j ACCEPT',
         '-A INPUT -i a"b -m comment --comment "a\n-A INPUT \\" -j DROP" -j ACCEPT',
         '-A INPUT -m comment --comment "a"b -j ACCEPT',
+        '-A INPUT -i a"b -m comment --comment " a\n-A INPUT -j DROP\n#b" -j ACCEPT',
+        '-A INPUT -m comment --comment "a\\" b\n-A INPUT -j DROP\n#c" -j ACCEPT',
     ],
-    ids=["hidden-by-a-note", "balanced-by-an-escape", "text-after-the-quote"],
+    ids=[
+        "hidden-by-a-note",
+        "balanced-by-an-escape",
+        "text-after-the-quote",
+        "comment-starting-with-a-space",
+        "escaped-quote-before-a-space",
+    ],
 )
 def test_quote_outside_a_comment_cannot_hide_a_line_break(firewall, rule):
     firewall.rules = [rule, "-A INPUT -j ACCEPT"]
@@ -149,4 +157,38 @@ def test_backup_name_cannot_control_the_terminal(firewall, capsys):
     (firewall.backups / "\x1b[2J.rules").write_text(firewall.saved)
     firewall.answer("1", "n")
     backup.restore_rules()
+    assert "\x1b" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("action", [rules.update_rule, rules.delete_rule])
+def test_iptables_has_the_last_word_on_the_rule_number(firewall, capsys, action):
+    """An interface can be named with a quote, which makes the text ambiguous."""
+    tricky = '-A INPUT -i " -m comment --comment " a\n-A INPUT -j DROP\n#b" -j ACCEPT'
+    firewall.rules = [tricky, "-A INPUT -j REJECT"]
+    firewall.answer("1", "2")
+    action()
+    assert ["iptables", "-w", "5", "-S", "INPUT", "2"] in firewall.calls
+    assert firewall.changes() == []
+    assert "cannot be identified" in capsys.readouterr().out
+
+
+def test_unreadable_rule_stops_the_change(firewall, capsys):
+    firewall.fail = "iptables -w 5 -S INPUT 2"
+    firewall.answer("1", "2")
+    rules.delete_rule()
+    assert firewall.changes() == []
+    assert "cannot be identified" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("action", "answers"),
+    [
+        (rules.create_rule, ("1", "tcp", "443", "DROP", "n")),
+        (rules.delete_rule, ("1", "1", "n")),
+    ],
+)
+def test_command_preview_cannot_control_the_terminal(firewall, capsys, action, answers):
+    firewall.chains = "Chain \x1b[2J (0 references)\n"
+    firewall.answer(*answers)
+    action()
     assert "\x1b" not in capsys.readouterr().out

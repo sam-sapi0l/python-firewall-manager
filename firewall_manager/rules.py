@@ -124,7 +124,7 @@ def read_rules(chain, family):
     return [line for line in lines if line.startswith("-A ")]
 
 
-def ask_rule_number(current_rules):
+def ask_rule_number(chain, current_rules, family):
     try:
         rule_number = read_number("Rule number: ")
     except ValueError:
@@ -139,7 +139,16 @@ def ask_rule_number(current_rules):
         print(f"Rule {rule_number} does not exist.")
         return None
 
-    print(f"Current rule: {printable(current_rules[rule_number - 1])}")
+    rule = current_rules[rule_number - 1]
+
+    # Let iptables count too. Unusual names and comments can make the text ambiguous.
+    success, output = run_command([*family.command, "-S", chain, str(rule_number)])
+
+    if not success or split_lines(output) != [rule]:
+        print(f"Rule {rule_number} cannot be identified safely.")
+        return None
+
+    print(f"Current rule: {printable(rule)}")
     return rule_number
 
 
@@ -243,7 +252,7 @@ def confirm_rule(position, chain, family):
         command = [*family.command, *position, *rule.arguments()]
 
         print("\nCommand to be executed:")
-        print(" ".join(command))
+        print(printable(" ".join(command)))
 
         confirm = input("Apply this rule? (y/n, f to set filters): ").lower()
 
@@ -303,7 +312,7 @@ def update_rule(family=IPV4):
     if current_rules is None:
         return
 
-    rule_number = ask_rule_number(current_rules)
+    rule_number = ask_rule_number(chain, current_rules, family)
 
     if rule_number is None:
         return
@@ -349,7 +358,7 @@ def delete_rule(family=IPV4):
     if current_rules is None:
         return
 
-    rule_number = ask_rule_number(current_rules)
+    rule_number = ask_rule_number(chain, current_rules, family)
 
     if rule_number is None:
         return
@@ -362,7 +371,7 @@ def delete_rule(family=IPV4):
     ]
 
     print("\n===== RULE PREVIEW =====")
-    print(" ".join(command))
+    print(printable(" ".join(command)))
 
     confirm = input("Apply this rule? (y/n): ").lower()
 

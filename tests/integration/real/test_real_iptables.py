@@ -140,3 +140,16 @@ def test_newline_in_a_comment_stops_numbered_changes(machine):
     before = machine.iptables("-S")
     assert "line break" in machine.cli("5", INPUT, "2", "y")
     assert machine.iptables("-S") == before
+
+
+def test_ambiguous_quotes_never_select_the_wrong_rule(machine):
+    """An interface named with a quote pairs with the quote that opens the comment."""
+    comment = " a\n-A INPUT -j DROP\n#b"
+    machine.iptables(
+        *("-A", "INPUT", "-i", '"', "-m", "comment", "--comment", comment),
+        *("-j", "ACCEPT"),
+    )
+    machine.iptables("-A", "INPUT", "-j", "DROP")
+    before = machine.iptables("-S")
+    machine.cli("5", INPUT, "2", "y")
+    assert machine.iptables("-S") == before
