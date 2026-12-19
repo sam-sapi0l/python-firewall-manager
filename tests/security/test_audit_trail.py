@@ -94,3 +94,17 @@ def test_unreadable_backup_is_logged(firewall):
     firewall.answer("1", "y")
     backup.restore_rules()
     assert last_entry(firewall) == "FAILED RESTORE file=a.rules"
+
+
+def test_successful_update_is_logged(firewall):
+    firewall.answer("1", "2", "udp", "53", "DROP", "y")
+    rules.update_rule()
+    assert last_entry(firewall) == (
+        "UPDATE chain=INPUT rule_number=2 protocol=udp port=53 action=DROP"
+    )
+
+
+def test_successful_delete_is_logged(firewall):
+    firewall.answer("1", "3", "y")
+    rules.delete_rule()
+    assert last_entry(firewall) == "DELETE chain=INPUT rule_number=3"

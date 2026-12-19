@@ -2,6 +2,13 @@ from firewall_manager.audit import write_audit_log
 from firewall_manager.backup import backup_rules
 from firewall_manager.commands import IPTABLES, run_command
 from firewall_manager.prompt import read_number
+from firewall_manager.rule import (
+    STATES,
+    Rule,
+    parse_address,
+    parse_interface,
+    parse_states,
+)
 
 
 def get_available_chains():
@@ -94,77 +101,149 @@ def list_rules(chain=None):
         print(output)
 
 
+def ask_rule_number():
+    try:
+        rule_number = read_number("Rule number: ")
+    except ValueError:
+        print("Rule number must be an integer.")
+        return None
+
+    if rule_number < 1:
+        print("Rule number must be greater than zero.")
+        return None
+
+    return rule_number
+
+
+def ask_filters(rule):
+    """Ask for the optional filters. Blank means any. Raises ValueError."""
+
+    def ask(prompt, parse):
+        text = input(prompt).strip()
+        return parse(text) if text else None
+
+    print("\nLeave a filter blank to match anything.")
+
+    source = ask("Source address: ", parse_address)
+    destination = ask("Destination address: ", parse_address)
+    in_interface = out_interface = None
+
+    # iptables has no output interface in INPUT, nor an input one in OUTPUT.
+    if rule["chain"] != "OUTPUT":
+        in_interface = ask("Input interface: ", parse_interface)
+
+    if rule["chain"] != "INPUT":
+        out_interface = ask("Output interface: ", parse_interface)
+
+    states = ask(f"States ({', '.join(STATES)}): ", parse_states)
+
+    return Rule(
+        **rule,
+        source=source,
+        destination=destination,
+        in_interface=in_interface,
+        out_interface=out_interface,
+        states=states or (),
+    )
+
+
+def ask_rule(chain):
+    """Ask for the basic fields. Returns them with the rule, or None if invalid."""
+    protocol = input("Protocol (tcp/udp/any): ").lower()
+
+    if protocol not in ["tcp", "udp", "any"]:
+        print("Invalid protocol. Please enter tcp, udp or any.")
+        return None
+
+    port = None
+
+    if protocol != "any":
+        try:
+            port = read_number("Port: ")
+        except ValueError:
+            print("Port must be an integer.")
+            return None
+
+        if port < 1 or port > 65535:
+            print("Port must be between 1 and 65535.")
+            return None
+
+    action = input("Action (ACCEPT/DROP): ").upper()
+
+    if action not in ["ACCEPT", "DROP"]:
+        print("Invalid action. Please enter either ACCEPT or DROP.")
+        return None
+
+    basic = {"chain": chain, "protocol": protocol, "port": port, "action": action}
+
+    try:
+        # Without a port, a rule needs a filter, or it would match everything.
+        return basic, ask_filters(basic) if protocol == "any" else Rule(**basic)
+    except ValueError as error:
+        print(error)
+        return None
+
+
+def confirm_rule(position, chain):
+    """Ask for a rule, show the command and confirm. Returns (rule, command) or None."""
+    answers = ask_rule(chain)
+
+    if answers is None:
+        return None
+
+    basic, rule = answers
+
+    while True:
+        command = [*IPTABLES, *position, *rule.arguments()]
+
+        print("\nCommand to be executed:")
+        print(" ".join(command))
+
+        confirm = input("Apply this rule? (y/n, f to set filters): ").lower()
+
+        if confirm == "y":
+            return rule, command
+
+        if confirm != "f":
+            print("Operation cancelled.")
+            return None
+
+        try:
+            rule = ask_filters(basic)
+        except ValueError as error:
+            print(error)
+            return None
+
+
 def create_rule():
     chain = get_chain()
 
     if chain is None:
         return
 
-    protocol = input("Protocol (tcp/udp): ").lower()
+    confirmed = confirm_rule(["-A", chain], chain)
 
-    if protocol not in ["tcp", "udp"]:
-        print("Invalid protocol. Please enter either tcp or udp.")
+    if confirmed is None:
         return
 
-    try:
-        port = read_number("Port: ")
-
-    except ValueError:
-        print("Port must be an integer.")
-        return
-
-    if port < 1 or port > 65535:
-        print("Port must be between 1 and 65535.")
-        return
-
-    action = input("Action (ACCEPT/DROP): ").upper()
-
-    if action not in ["ACCEPT", "DROP"]:
-        print("Invalid action.  Please enter either ACCEPT or DROP.")
-        return
-
-
-    command =[
-        *IPTABLES,
-        "-A",
-        chain,
-        "-p",
-        protocol,
-        "--dport",
-        str(port),
-        "-j",
-        action
-    ]
-
-    print("Command to be executed:")
-    print(" ".join(command))
-
-    confirm = input("Apply this rule? (y/n): ").lower()
-
-    if confirm != "y":
-        print("Operation cancelled.")
-        return
+    rule, command = confirmed
 
     if not backup_rules():
         print("Rule creation aborted because backup failed.")
         return
 
-    entry = f"CREATE chain={chain} protocol={protocol} port={port} action={action}"
+    entry = f"CREATE chain={chain} {rule.describe()}"
     success, output = run_command(command)
 
     if success:
         print("Rule created successfully.")
-
         write_audit_log(entry)
-
-        if output:
-            print(output)
     else:
         print("Failed to create rule.")
         write_audit_log(f"FAILED {entry}")
 
-        if output:
-            print(output)
+    if output:
+        print(output)
 
 
 def update_rule():
@@ -173,65 +252,23 @@ def update_rule():
     if chain is None:
         return
 
-    try:
-        rule_number = read_number("Rule number: ")
-    except ValueError:
-        print("Rule number must be an integer.")
+    rule_number = ask_rule_number()
+
+    if rule_number is None:
         return
 
-    if rule_number < 1:
-        print("Rule number must be greater than zero.")
+    confirmed = confirm_rule(["-R", chain, str(rule_number)], chain)
+
+    if confirmed is None:
         return
 
-    protocol = input("Protocol (tcp/udp): ").lower()
-
-    if protocol not in ["tcp", "udp"]:
-        print("Invalid protocol.")
-        return
-
-    try:
-        port = read_number("Port: ")
-    except ValueError:
-        print("Port must be an integer.")
-        return
-
-    if port < 1 or port > 65535:
-        print("Port must be between 1 and 65535.")
-        return
-
-    action = input("Action (ACCEPT/DROP): ").upper()
-
-    if action not in ["ACCEPT", "DROP"]:
-        print("Invalid action.")
-        return
-
-    command = [
-        *IPTABLES,
-        "-R",
-        chain,
-        str(rule_number),
-        "-p",
-        protocol,
-        "--dport",
-        str(port),
-        "-j",
-        action
-    ]
-
-    print("\n===== RULE UPDATE PREVIEW =====")
-    print(" ".join(command))
-
-    confirm = input("Update this rule? (y/n): ").lower()
-
-    if confirm != "y":
-        print("Operation cancelled.")
-        return
+    rule, command = confirmed
 
     if not backup_rules():
         print("Rule update aborted because backup failed.")
         return
 
-    entry = f"UPDATE chain={chain} rule_number={rule_number} protocol={protocol} port={port} action={action}"
+    entry = f"UPDATE chain={chain} rule_number={rule_number} {rule.describe()}"
     success, output = run_command(command)
 
     if success:
@@ -246,21 +283,15 @@ def update_rule():
             print(output)
 
 
-
 def delete_rule():
     chain = get_chain()
 
     if chain is None:
         return
 
-    try:
-        rule_number = read_number("Rule number: ")
-    except ValueError:
-        print("Rule number must be an integer.")
-        return
+    rule_number = ask_rule_number()
 
-    if rule_number < 1:
-        print("Rule number must be greater than zero.")
+    if rule_number is None:
         return
 
     command = [
