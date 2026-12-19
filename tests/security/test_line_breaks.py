@@ -192,3 +192,32 @@ def test_command_preview_cannot_control_the_terminal(firewall, capsys, action, a
     firewall.answer(*answers)
     action()
     assert "\x1b" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("action", "answers"),
+    [
+        (rules.update_rule, ("1", "2", "tcp", "443", "DROP", "y")),
+        (rules.delete_rule, ("1", "2", "y")),
+    ],
+)
+def test_iptables_confirms_the_number_again_before_the_change(
+    firewall, action, answers
+):
+    """Two different rule sets that read as the same text, one before, one after."""
+    start = '-A INPUT -i " -m comment --comment " a\n'
+    firewall.rules = [f'{start}#b" -j ACCEPT', "-A INPUT -j DROP", "-A INPUT -j ACCEPT"]
+
+    def another_program_changes_the_rules(command):
+        if command == ["iptables-save"]:
+            firewall.rules = [
+                f'{start}-A INPUT -j DROP\n#b" -j ACCEPT',
+                "-A INPUT -j ACCEPT",
+            ]
+
+    firewall.after = another_program_changes_the_rules
+    firewall.answer(*answers)
+    action()
+    assert ["iptables-save"] in firewall.calls
+    assert firewall.changes() == []
+    assert " FAILED " in firewall.log.read_text()

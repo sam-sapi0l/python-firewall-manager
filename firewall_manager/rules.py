@@ -124,6 +124,12 @@ def read_rules(chain, family):
     return [line for line in lines if line.startswith("-A ")]
 
 
+def is_rule(chain, rule_number, rule, family):
+    """Let iptables count too. Unusual names and comments can make the text ambiguous."""
+    success, output = run_command([*family.command, "-S", chain, str(rule_number)])
+    return success and split_lines(output) == [rule]
+
+
 def ask_rule_number(chain, current_rules, family):
     try:
         rule_number = read_number("Rule number: ")
@@ -141,10 +147,7 @@ def ask_rule_number(chain, current_rules, family):
 
     rule = current_rules[rule_number - 1]
 
-    # Let iptables count too. Unusual names and comments can make the text ambiguous.
-    success, output = run_command([*family.command, "-S", chain, str(rule_number)])
-
-    if not success or split_lines(output) != [rule]:
+    if not is_rule(chain, rule_number, rule, family):
         print(f"Rule {rule_number} cannot be identified safely.")
         return None
 
@@ -152,11 +155,12 @@ def ask_rule_number(chain, current_rules, family):
     return rule_number
 
 
-def rules_moved(chain, seen_rules, entry, family):
+def rules_moved(chain, rule_number, seen_rules, entry, family):
     """Check, right before a change, that rule numbers still mean the same."""
+    same_rule = is_rule(chain, rule_number, seen_rules[rule_number - 1], family)
     rules_now = read_rules(chain, family)
 
-    if rules_now == seen_rules:
+    if same_rule and rules_now == seen_rules:
         return False
 
     if rules_now is not None:
@@ -330,7 +334,7 @@ def update_rule(family=IPV4):
 
     entry = f"UPDATE{family.log_field} chain={chain} rule_number={rule_number} {rule.describe()}"
 
-    if rules_moved(chain, current_rules, entry, family):
+    if rules_moved(chain, rule_number, current_rules, entry, family):
         return
 
     success, output = run_command(command)
@@ -385,7 +389,7 @@ def delete_rule(family=IPV4):
     
     entry = f"DELETE{family.log_field} chain={chain} rule_number={rule_number}"
 
-    if rules_moved(chain, current_rules, entry, family):
+    if rules_moved(chain, rule_number, current_rules, entry, family):
         return
 
     success, output = run_command(command)
