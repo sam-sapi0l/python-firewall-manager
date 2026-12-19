@@ -1,13 +1,13 @@
-from firewall_manager.rules import (
-    list_rules,
-    list_chains,
-    create_rule,
-    update_rule,
-    delete_rule,
-)
 from firewall_manager.backup import (
     backup_rules,
     restore_rules,
+)
+from firewall_manager.rules import (
+    create_rule,
+    delete_rule,
+    list_chains,
+    list_rules,
+    update_rule,
 )
 
 

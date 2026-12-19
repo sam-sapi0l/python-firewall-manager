@@ -1,6 +1,6 @@
-from firewall_manager.commands import run_command
 from firewall_manager.audit import write_audit_log
 from firewall_manager.backup import backup_rules
+from firewall_manager.commands import run_command
 
 
 def get_available_chains():
