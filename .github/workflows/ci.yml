@@ -2,59 +2,96 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [main]
   pull_request:
-    branches: [master]
   workflow_dispatch:
+    inputs:
+      base:
+        description: Branch to compare the tests with
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  ci:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: read
-    concurrency:
-      group: ci-${{ github.ref }}
-      cancel-in-progress: true
-
+  static:
+    name: Lint, types and security scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.11"
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install ruff bandit build
-
-      - name: Lint with ruff
-        run: ruff check .
-
-      - name: Security scan with bandit
-        run: |
-          bandit -r . \
-            --exclude .github,__pycache__,.git \
-            -f txt
-
-      - name: Validate Python syntax
-        run: |
-          find . -type f -name "*.py" \
-            -not -path "./.git/*" \
-            -not -path "*/__pycache__/*" \
-            -print0 |
-            while IFS= read -r -d '' file; do
-              python -m py_compile "$file" || exit 1
-            done
-
-      - name: Build wheel and sdist
-        run: python -m build
-
-      - name: Archive build artifacts
-        uses: actions/upload-artifact@v4
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          name: dist-artifacts
-          path: dist/
+          python-version: "3.14"
+      - run: python -m pip install -e ".[lint]"
+      - run: ruff check .
+      - run: ruff format --check tests .github
+        if: always()
+      - run: mypy
+        if: always()
+      - run: bandit -c pyproject.toml -r firewall_manager firewall-manager.py
+        if: always()
+
+  tests:
+    name: Tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e ".[test]"
+      - run: python -m pytest --cov --junitxml=report.xml
+      - name: No test was skipped
+        run: python .github/scripts/check_tests.py report report.xml
+
+  test-integrity:
+    name: Tests were not weakened
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      BASE: origin/${{ github.base_ref || inputs.base || 'main' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare with the base branch, using its copy of the checker
+        run: |
+          checker="$RUNNER_TEMP/check_tests.py"
+          git show "$BASE:.github/scripts/check_tests.py" > "$checker" ||
+            cp .github/scripts/check_tests.py "$checker"
+          python3 "$checker" compare "$BASE"
+
+  package:
+    name: Build and run the package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: python -m pip install build==1.6.1
+      - run: python -m build
+      - name: Install the wheel in a clean environment and open the menu
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install dist/*.whl
+          cd "$RUNNER_TEMP"
+          echo 0 | venv/bin/python -m firewall_manager | grep -F "Exiting..."
