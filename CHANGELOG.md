@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Rules can match source and destination address, input and output interface, and
+  connection state. Answer `f` at the confirmation to set them.
+- Protocol `any`, to allow or block an address on every port. It needs at least
+  one filter.
+
 ## 0.2.1 - 2026-12-19
 
 ### Added and changed

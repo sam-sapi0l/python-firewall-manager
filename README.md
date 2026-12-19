@@ -10,8 +10,10 @@ is a learning project and has not been validated for production.
 ## What it does
 
 - Lists rules and chains in the `filter` table
-- Adds, replaces and deletes rules by chain, protocol (TCP or UDP), destination
-  port and action (ACCEPT or DROP)
+- Adds, replaces and deletes rules by chain, protocol, destination port and
+  action (ACCEPT or DROP)
+- Narrows a rule by source or destination address, network interface and
+  connection state
 - Backs up with `iptables-save` before every change, or on demand
 - Restores a backup you choose from a list, after testing it with
   `iptables-restore --test`
@@ -41,12 +43,14 @@ sudo python3 firewall-manager.py
 
 Backups and logs are stored in the project folder and only root can read them.
 
+To add filters, answer `f` when the tool asks for confirmation. Protocol `any`
+needs at least one filter, so a rule cannot match all traffic by accident.
+
 Try it in a VM first. A wrong rule can lock you out of a remote machine.
 
 ## Limitations
 
 - IPv4 only
-- No matching by address, interface or connection state
 - Updating replaces the whole rule, including any match the tool cannot set
 - Cannot create or remove chains
 - Changes do not persist across reboots
@@ -55,7 +59,7 @@ Try it in a VM first. A wrong rule can lock you out of a remote machine.
 
 Planned, not available yet:
 
-1. Match rules by address, interface and connection state, and support IPv6
+1. IPv6
 2. Test against real `iptables` in an isolated network
 3. A desktop app for Ubuntu that brings routine tasks into one window: see the
    current rules, open or block a port, back up and restore. The window itself
