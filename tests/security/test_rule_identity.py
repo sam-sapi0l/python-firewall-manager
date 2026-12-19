@@ -80,3 +80,17 @@ def test_failed_check_is_not_blamed_on_another_program(firewall, capsys):
     output = capsys.readouterr().out
     assert "another program" not in output
     assert "Nothing was done" in output
+
+
+@pytest.mark.parametrize(("action", "answers", "name"), ACTIONS)
+def test_change_stops_if_only_another_rule_changed(firewall, action, answers, name):
+    """The chosen rule is the same, but the chain is not the one the user saw."""
+
+    def another_program_adds_a_rule(command):
+        if command == ["iptables-save"]:
+            firewall.rules.append("-A INPUT -j DROP")
+
+    firewall.after = another_program_adds_a_rule
+    firewall.answer(*answers, "y")
+    action()
+    assert firewall.changes() == []

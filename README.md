@@ -69,9 +69,11 @@ Try it in a VM first. A wrong rule can lock you out of a remote machine.
 
 Planned, not available yet:
 
-- A desktop app for Ubuntu that brings routine tasks into one window: see the
-  current rules, open or block a port, back up and restore. The window itself
-  will not run as root.
+- A desktop app for Ubuntu that shows the firewall in one window: open or block a
+  port with UFW, and see, block or release the addresses banned by fail2ban. The
+  window itself will not run as root.
+
+Once the app starts, the CLI will only get fixes.
 
 ## License
 
