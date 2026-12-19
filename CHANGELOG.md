@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- IPv6 rules, through `ip6tables`. Option 8 of the menu switches between IPv4 and
+  IPv6. Each one has its own backups, and the log marks IPv6 changes.
+
 ## 0.3.0 - 2026-12-19
 
 ### Added and changed

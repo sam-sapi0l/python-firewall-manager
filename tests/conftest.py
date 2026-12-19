@@ -41,12 +41,12 @@ FAKE_BINARY = """
 import json, os, sys
 name = os.path.basename(sys.argv[1])
 args = sys.argv[2:]
-stdin = sys.stdin.read() if name == "iptables-restore" else ""
+stdin = sys.stdin.read() if name.endswith("-restore") else ""
 with open(os.environ["FAKE_LOG"], "a") as log:
     log.write(json.dumps([[name, *args], stdin]) + "\\n")
 if " ".join([name, *args]).startswith(os.environ["FAKE_FAIL"]):
     sys.exit("simulated failure")
-if name == "iptables-save":
+if name.endswith("-save"):
     sys.stdout.write(os.environ["FAKE_SAVED"])
 elif "-L" in args:
     sys.stdout.write(os.environ["FAKE_CHAINS"])
@@ -119,7 +119,7 @@ def firewall(monkeypatch, tmp_path):
         if failed:
             return subprocess.CompletedProcess(command, 1, "", "simulated failure")
         output = ""
-        if command == ["iptables-save"]:
+        if command in (["iptables-save"], ["ip6tables-save"]):
             output = state.saved
         elif "-L" in command:
             output = state.chains
@@ -148,7 +148,8 @@ def firewall(monkeypatch, tmp_path):
     state.changes = lambda: [
         c
         for c in state.calls
-        if c == ["iptables-restore"] or {"-A", "-R", "-D"} & set(c)
+        if c in (["iptables-restore"], ["ip6tables-restore"])
+        or {"-A", "-R", "-D"} & set(c)
     ]
     previous_umask = os.umask(0o022)
     monkeypatch.setattr(subprocess, "run", run)
@@ -173,7 +174,11 @@ def cli(tmp_path):
     fake.write_text(FAKE_BINARY)
     path = tmp_path / "bin"
     path.mkdir()
-    for name in ("iptables", "iptables-save", "iptables-restore"):
+    for name in (
+        f"{program}{suffix}"
+        for program in ("iptables", "ip6tables")
+        for suffix in ("", "-save", "-restore")
+    ):
         binary = path / name
         binary.write_text(f'#!/bin/sh\nexec "{sys.executable}" -I "{fake}" "$0" "$@"\n')
         binary.chmod(0o755)

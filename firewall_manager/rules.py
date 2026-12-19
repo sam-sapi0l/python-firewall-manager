@@ -1,6 +1,6 @@
 from firewall_manager.audit import write_audit_log
 from firewall_manager.backup import backup_rules
-from firewall_manager.commands import IPTABLES, run_command
+from firewall_manager.commands import IPV4, run_command
 from firewall_manager.prompt import read_number
 from firewall_manager.rule import (
     ACTIONS,
@@ -13,9 +13,9 @@ from firewall_manager.rule import (
 )
 
 
-def get_available_chains():
+def get_available_chains(family=IPV4):
     success, output = run_command([
-        *IPTABLES,
+        *family.command,
         "-L",
         "-n"
     ])
@@ -36,8 +36,8 @@ def get_available_chains():
     return chains
 
 
-def get_chain():
-    chains = get_available_chains()
+def get_chain(family=IPV4):
+    chains = get_available_chains(family)
 
     if not chains:
         print("No chains available.")
@@ -61,8 +61,8 @@ def get_chain():
     return chains[choice - 1]
 
 
-def list_chains():
-     chains = get_available_chains()
+def list_chains(family=IPV4):
+     chains = get_available_chains(family)
 
      if not chains:
          print("No chains available.")
@@ -73,14 +73,14 @@ def list_chains():
      for index, chain_name in enumerate(chains, start=1):
          print(f"{index} - {chain_name}")
 
-def list_rules(chain=None):
+def list_rules(chain=None, family=IPV4):
     command = [
-        *IPTABLES,
+        *family.command,
         "-L"
     ]
 
     if chain is not None:
-        available_chains = get_available_chains()
+        available_chains = get_available_chains(family)
 
         if chain not in available_chains:
             print("Chain does not exist.")
@@ -103,9 +103,9 @@ def list_rules(chain=None):
         print(output)
 
 
-def read_rules(chain):
+def read_rules(chain, family):
     """Return the rules of a chain as iptables stores them, or None."""
-    success, output = run_command([*IPTABLES, "-S", chain])
+    success, output = run_command([*family.command, "-S", chain])
 
     if not success:
         print("Failed to read the current rules.")
@@ -134,9 +134,9 @@ def ask_rule_number(current_rules):
     return rule_number
 
 
-def rules_moved(chain, seen_rules, entry):
+def rules_moved(chain, seen_rules, entry, family):
     """Check, right before a change, that rule numbers still mean the same."""
-    rules_now = read_rules(chain)
+    rules_now = read_rules(chain, family)
 
     if rules_now == seen_rules:
         return False
@@ -149,17 +149,20 @@ def rules_moved(chain, seen_rules, entry):
     return True
 
 
-def ask_filters(rule):
+def ask_filters(rule, version):
     """Ask for the optional filters. Blank means any. Raises ValueError."""
 
     def ask(prompt, parse):
         text = input(prompt).strip()
         return parse(text) if text else None
 
+    def parse_ip(text):
+        return parse_address(text, version)
+
     print("\nLeave a filter blank to match anything.")
 
-    source = ask("Source address: ", parse_address)
-    destination = ask("Destination address: ", parse_address)
+    source = ask("Source address: ", parse_ip)
+    destination = ask("Destination address: ", parse_ip)
     in_interface = out_interface = None
 
     # iptables has no output interface in INPUT, nor an input one in OUTPUT.
@@ -181,7 +184,7 @@ def ask_filters(rule):
     )
 
 
-def ask_rule(chain):
+def ask_rule(chain, version):
     """Ask for the basic fields. Returns them with the rule, or None if invalid."""
     protocol = input("Protocol (tcp/udp/any): ").lower()
 
@@ -212,15 +215,15 @@ def ask_rule(chain):
 
     try:
         # Without a port, a rule needs a filter, or it would match everything.
-        return basic, ask_filters(basic) if protocol == "any" else Rule(**basic)
+        return basic, ask_filters(basic, version) if protocol == "any" else Rule(**basic)
     except ValueError as error:
         print(error)
         return None
 
 
-def confirm_rule(position, chain):
+def confirm_rule(position, chain, family):
     """Ask for a rule, show the command and confirm. Returns (rule, command) or None."""
-    answers = ask_rule(chain)
+    answers = ask_rule(chain, family.version)
 
     if answers is None:
         return None
@@ -228,7 +231,7 @@ def confirm_rule(position, chain):
     basic, rule = answers
 
     while True:
-        command = [*IPTABLES, *position, *rule.arguments()]
+        command = [*family.command, *position, *rule.arguments()]
 
         print("\nCommand to be executed:")
         print(" ".join(command))
@@ -243,30 +246,30 @@ def confirm_rule(position, chain):
             return None
 
         try:
-            rule = ask_filters(basic)
+            rule = ask_filters(basic, family.version)
         except ValueError as error:
             print(error)
             return None
 
 
-def create_rule():
-    chain = get_chain()
+def create_rule(family=IPV4):
+    chain = get_chain(family)
 
     if chain is None:
         return
 
-    confirmed = confirm_rule(["-A", chain], chain)
+    confirmed = confirm_rule(["-A", chain], chain, family)
 
     if confirmed is None:
         return
 
     rule, command = confirmed
 
-    if not backup_rules():
+    if not backup_rules(family):
         print("Rule creation aborted because backup failed.")
         return
 
-    entry = f"CREATE chain={chain} {rule.describe()}"
+    entry = f"CREATE{family.log_field} chain={chain} {rule.describe()}"
     success, output = run_command(command)
 
     if success:
@@ -280,13 +283,13 @@ def create_rule():
         print(output)
 
 
-def update_rule():
-    chain = get_chain()
+def update_rule(family=IPV4):
+    chain = get_chain(family)
 
     if chain is None:
         return
 
-    current_rules = read_rules(chain)
+    current_rules = read_rules(chain, family)
 
     if current_rules is None:
         return
@@ -296,20 +299,20 @@ def update_rule():
     if rule_number is None:
         return
 
-    confirmed = confirm_rule(["-R", chain, str(rule_number)], chain)
+    confirmed = confirm_rule(["-R", chain, str(rule_number)], chain, family)
 
     if confirmed is None:
         return
 
     rule, command = confirmed
 
-    if not backup_rules():
+    if not backup_rules(family):
         print("Rule update aborted because backup failed.")
         return
 
-    entry = f"UPDATE chain={chain} rule_number={rule_number} {rule.describe()}"
+    entry = f"UPDATE{family.log_field} chain={chain} rule_number={rule_number} {rule.describe()}"
 
-    if rules_moved(chain, current_rules, entry):
+    if rules_moved(chain, current_rules, entry, family):
         return
 
     success, output = run_command(command)
@@ -317,7 +320,7 @@ def update_rule():
     if success:
         print("Rule updated successfully.")
         write_audit_log(entry)
-        list_rules(chain)
+        list_rules(chain, family)
     else:
         print("Failed to update rule.")
         write_audit_log(f"FAILED {entry}")
@@ -326,13 +329,13 @@ def update_rule():
             print(output)
 
 
-def delete_rule():
-    chain = get_chain()
+def delete_rule(family=IPV4):
+    chain = get_chain(family)
 
     if chain is None:
         return
 
-    current_rules = read_rules(chain)
+    current_rules = read_rules(chain, family)
 
     if current_rules is None:
         return
@@ -343,7 +346,7 @@ def delete_rule():
         return
 
     command = [
-        *IPTABLES,
+        *family.command,
         "-D",
         chain,
         str(rule_number)
@@ -358,13 +361,13 @@ def delete_rule():
         print("Operation cancelled.")
         return
 
-    if not backup_rules():
+    if not backup_rules(family):
         print("Rule deletion aborted because backup failed.")
         return
     
-    entry = f"DELETE chain={chain} rule_number={rule_number}"
+    entry = f"DELETE{family.log_field} chain={chain} rule_number={rule_number}"
 
-    if rules_moved(chain, current_rules, entry):
+    if rules_moved(chain, current_rules, entry, family):
         return
 
     success, output = run_command(command)
@@ -375,7 +378,7 @@ def delete_rule():
 
         write_audit_log(entry)
 
-        list_rules(chain)
+        list_rules(chain, family)
 
     else:
         print("Failed to delete rule.")

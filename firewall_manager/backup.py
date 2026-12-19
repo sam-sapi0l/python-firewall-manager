@@ -3,7 +3,7 @@ from itertools import count
 from pathlib import Path
 
 from firewall_manager.audit import write_audit_log
-from firewall_manager.commands import IPTABLES, run_command
+from firewall_manager.commands import IPV4, IPV6, run_command
 from firewall_manager.files import (
     create_private_file,
     ensure_private_dir,
@@ -53,7 +53,7 @@ def has_filter_table(tables):
     return all(f":{chain}" in chains for chain in ("INPUT", "FORWARD", "OUTPUT"))
 
 
-def complete_rules(content):
+def complete_rules(content, family):
     """Return rules that can undo a change to the filter table, or None."""
     tables = read_tables(content)
 
@@ -65,7 +65,7 @@ def complete_rules(content):
 
     # The nft variant prints nothing for a table that was never used. Restoring
     # that would undo nothing, so write the empty table, if it really is empty.
-    success, output = run_command([*IPTABLES, "-S"])
+    success, output = run_command([*family.command, "-S"])
 
     if not success or output.splitlines() != UNUSED_POLICIES:
         return None
@@ -76,14 +76,14 @@ def complete_rules(content):
     return content + UNUSED_FILTER_TABLE
 
 
-def save_backup(content):
+def save_backup(content, family):
     ensure_private_dir(BACKUP_DIR)
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
     for number in count(1):
         suffix = "" if number == 1 else f"_{number:02}"
-        filename = BACKUP_DIR / f"iptables_backup_{timestamp}{suffix}.rules"
+        filename = BACKUP_DIR / f"{family.program}_backup_{timestamp}{suffix}.rules"
 
         try:
             create_private_file(filename, content)
@@ -93,27 +93,27 @@ def save_backup(content):
         return filename
 
 
-def backup_rules():
-    success, output = run_command(["iptables-save"])
+def backup_rules(family=IPV4):
+    success, output = run_command([family.save])
 
     if not success:
         print("Failed to backup rules.")
         print(output)
-        write_audit_log("FAILED BACKUP")
+        write_audit_log(f"FAILED BACKUP{family.log_field}")
         return False
 
-    content = complete_rules(output)
+    content = complete_rules(output, family)
 
     if content is None:
-        print("Failed to backup rules: the output of iptables-save is incomplete.")
-        write_audit_log("FAILED BACKUP")
+        print(f"Failed to backup rules: the output of {family.save} is incomplete.")
+        write_audit_log(f"FAILED BACKUP{family.log_field}")
         return False
 
     try:
-        filename = save_backup(content)
+        filename = save_backup(content, family)
     except OSError as error:
         print(f"Failed to write backup file: {error}")
-        write_audit_log("FAILED BACKUP")
+        write_audit_log(f"FAILED BACKUP{family.log_field}")
         return False
 
     print(f"Backup created successfully: {filename}")
@@ -125,8 +125,18 @@ def backup_rules():
     return True
 
 
-def restore_rules():
-    backups = sorted(BACKUP_DIR.glob("*.rules"))
+def list_backups(family):
+    """Return the backups of one family. Any other name is an IPv4 backup."""
+    ipv6 = set(BACKUP_DIR.glob(f"{IPV6.program}_*.rules"))
+
+    if family == IPV6:
+        return sorted(ipv6)
+
+    return sorted(set(BACKUP_DIR.glob("*.rules")) - ipv6)
+
+
+def restore_rules(family=IPV4):
+    backups = list_backups(family)
 
     if not backups:
         print("No backup files found.")
@@ -170,7 +180,7 @@ def restore_rules():
     if tables is None or not has_filter_table(tables):
         success, output = False, "The filter table is missing or incomplete."
     else:
-        success, output = run_command(["iptables-restore", "--test"], content)
+        success, output = run_command([family.restore, "--test"], content)
 
     if not success:
         print("Restore aborted because this is not a valid backup.")
@@ -178,11 +188,11 @@ def restore_rules():
         write_audit_log(f"FAILED RESTORE file={selected_backup.name}")
         return
 
-    if not backup_rules():
+    if not backup_rules(family):
         print("Restore aborted because current rules could not be backed up.")
         return
 
-    success, output = run_command(["iptables-restore"], content)
+    success, output = run_command([family.restore], content)
 
     if success:
         print("Rules restored successfully.")
