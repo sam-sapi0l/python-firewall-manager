@@ -1,0 +1,161 @@
+"""Shared fixtures.
+
+HOST_FIREWALL_GUARD: tests never reach the host firewall. In-process tests
+cannot start any process. Integration tests run a copy of the CLI whose PATH
+holds only fake iptables binaries.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+REAL_POPEN = subprocess.Popen
+
+CHAINS = """Chain INPUT (policy ACCEPT)
+target     prot opt source               destination
+
+Chain FORWARD (policy DROP)
+target     prot opt source               destination
+
+Chain DOCKER-USER (1 references)
+target     prot opt source               destination
+"""
+SAVED = "*filter\n:INPUT ACCEPT [0:0]\nCOMMIT\n"
+
+FAKE_BINARY = """
+import json, os, sys
+name = os.path.basename(sys.argv[1])
+args = sys.argv[2:]
+stdin = sys.stdin.read() if name == "iptables-restore" else ""
+with open(os.environ["FAKE_LOG"], "a") as log:
+    log.write(json.dumps([[name, *args], stdin]) + "\\n")
+if " ".join([name, *args]).startswith(os.environ["FAKE_FAIL"]):
+    sys.exit("simulated failure")
+if name == "iptables-save":
+    sys.stdout.write(os.environ["FAKE_SAVED"])
+elif "-L" in args:
+    sys.stdout.write(os.environ["FAKE_CHAINS"])
+"""
+
+
+@pytest.fixture(autouse=True)
+def host_firewall_guard(monkeypatch):
+    def blocked(*args, **kwargs):
+        raise AssertionError(f"HOST_FIREWALL_GUARD: tried to start a process: {args}")
+
+    for name in ("run", "Popen", "call", "check_call", "check_output"):
+        monkeypatch.setattr(subprocess, name, blocked)
+    for name in dir(os):
+        if name in ("system", "popen") or name.startswith(
+            ("exec", "spawn", "posix_spawn")
+        ):
+            monkeypatch.setattr(os, name, blocked)
+
+
+@pytest.fixture
+def firewall(monkeypatch, tmp_path):
+    """Run the code in-process with a fake subprocess.run and scripted answers."""
+    from firewall_manager import audit, backup
+
+    state = SimpleNamespace(
+        calls=[],
+        stdin=[],
+        fail="\0",
+        chains=CHAINS,
+        saved=SAVED,
+        backups=tmp_path / "backups",
+        log=tmp_path / "logs" / "iptables_manager.log",
+    )
+
+    def run(command, **kwargs):
+        assert isinstance(command, list), "commands must be argument lists"
+        assert not kwargs.get("shell"), "commands must not go through a shell"
+        state.calls.append(command)
+        if kwargs.get("stdin"):
+            state.stdin.append(kwargs["stdin"].read())
+        if " ".join(command).startswith(state.fail):
+            return subprocess.CompletedProcess(command, 1, "", "simulated failure")
+        output = ""
+        if command == ["iptables-save"]:
+            output = state.saved
+        elif "-L" in command:
+            output = state.chains
+        return subprocess.CompletedProcess(command, 0, output, "")
+
+    def answer(*answers):
+        pending = iter(answers)
+        monkeypatch.setattr("builtins.input", lambda prompt="": next(pending))
+
+    state.answer = answer
+    state.changes = lambda: [
+        c
+        for c in state.calls
+        if c[0] == "iptables-restore" or {"-A", "-R", "-D"} & set(c)
+    ]
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(backup, "BACKUP_DIR", state.backups)
+    monkeypatch.setattr(audit, "LOG_DIR", state.log.parent)
+    return state
+
+
+@pytest.fixture
+def cli(tmp_path):
+    """Run a copy of the real CLI as a process, with fake binaries as its only PATH."""
+    app = tmp_path / "app"
+    app.mkdir()
+    shutil.copy(ROOT / "firewall-manager.py", app)
+    shutil.copytree(
+        ROOT / "firewall_manager",
+        app / "firewall_manager",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    fake = tmp_path / "fake.py"
+    fake.write_text(FAKE_BINARY)
+    path = tmp_path / "bin"
+    path.mkdir()
+    for name in ("iptables", "iptables-save", "iptables-restore"):
+        binary = path / name
+        binary.write_text(f'#!/bin/sh\nexec "{sys.executable}" -I "{fake}" "$0" "$@"\n')
+        binary.chmod(0o755)
+    log = tmp_path / "calls.jsonl"
+
+    def run(*answers, fail="\1", entry=("firewall-manager.py",)):
+        log.write_text("")
+        process = REAL_POPEN(
+            [sys.executable, "-B", *entry],
+            cwd=app,
+            env={
+                "PATH": str(path),
+                "FAKE_LOG": str(log),
+                "FAKE_FAIL": fail,
+                "FAKE_CHAINS": CHAINS,
+                "FAKE_SAVED": SAVED,
+            },
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        try:
+            output, _ = process.communicate(
+                "".join(f"{a}\n" for a in answers), timeout=30
+            )
+        finally:
+            process.kill()
+        calls = [json.loads(line) for line in log.read_text().splitlines()]
+        return SimpleNamespace(
+            code=process.returncode,
+            output=output,
+            calls=[argv for argv, _ in calls],
+            stdin={argv[0]: text for argv, text in calls},
+            app=app,
+        )
+
+    return run
