@@ -58,6 +58,31 @@ jobs:
       - name: No test was skipped
         run: python .github/scripts/check_tests.py report report.xml
 
+  real-iptables:
+    name: Tests with real iptables
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: python -m pip install -e ".[test]"
+      - name: The tests refuse to run on the host network
+        run: |
+          if sudo "$(which python)" -m pytest tests/real; then exit 1; fi
+          sudo iptables-save | tee before.txt
+      - name: Run in an isolated network
+        run: sudo unshare --net "$(which python)" -m pytest tests/real --junitxml=report.xml
+      - name: No test was skipped and the host rules did not change
+        run: |
+          python .github/scripts/check_tests.py report report.xml
+          strip() { sed -E 's/^#.*//; s/\[[0-9]+:[0-9]+\]//' "$1"; }
+          sudo iptables-save > after.txt
+          diff <(strip before.txt) <(strip after.txt)
+
   test-integrity:
     name: Tests were not weakened
     runs-on: ubuntu-24.04
