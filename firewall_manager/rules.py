@@ -11,6 +11,7 @@ from firewall_manager.rule import (
     parse_interface,
     parse_states,
 )
+from firewall_manager.text import has_broken_line, printable, split_lines
 
 
 def get_available_chains(family=IPV4):
@@ -26,7 +27,7 @@ def get_available_chains(family=IPV4):
 
     chains = []
 
-    for line in output.splitlines():
+    for line in split_lines(output):
         if line.startswith("Chain "):
             parts = line.split()
 
@@ -97,7 +98,7 @@ def list_rules(chain=None, family=IPV4):
     success, output = run_command(command)
 
     if success:
-        print(output)
+        print("\n".join(printable(line) for line in split_lines(output)))
     else:
         print("Failed to list rules.")
         print(output)
@@ -112,7 +113,13 @@ def read_rules(chain, family):
         print(output)
         return None
 
-    return [line for line in output.splitlines() if line.startswith("-A ")]
+    lines = split_lines(output)
+
+    if has_broken_line(lines):
+        print("A rule comment has a line break, so rules cannot be counted safely.")
+        return None
+
+    return [line for line in lines if line.startswith("-A ")]
 
 
 def ask_rule_number(current_rules):
@@ -130,7 +137,7 @@ def ask_rule_number(current_rules):
         print(f"Rule {rule_number} does not exist.")
         return None
 
-    print(f"Current rule: {current_rules[rule_number - 1]}")
+    print(f"Current rule: {printable(current_rules[rule_number - 1])}")
     return rule_number
 
 

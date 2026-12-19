@@ -10,6 +10,7 @@ from firewall_manager.files import (
     read_private_file,
 )
 from firewall_manager.prompt import read_number
+from firewall_manager.text import has_broken_line, split_lines
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 BACKUP_DIR = BASE_DIR / "backups"
@@ -32,7 +33,12 @@ def read_tables(content):
     tables: dict[str, list[str]] = {}
     current = None
 
-    for line in content.splitlines():
+    lines = split_lines(content)
+
+    if has_broken_line(lines):
+        return None
+
+    for line in lines:
         if not line.strip() or line.startswith("#"):
             continue
 
@@ -52,9 +58,9 @@ def read_tables(content):
 
 def has_filter_table(tables):
     """True if the tables can replace the whole filter table, policies included."""
-    policies = [line.split()[:2] for line in tables.get("*filter", [])]
+    fields = [line.split() for line in tables.get("*filter", [])]
     return all(
-        [f":{chain}", "ACCEPT"] in policies or [f":{chain}", "DROP"] in policies
+        [line[1:2] for line in fields if line[0] == f":{chain}"] in ([["ACCEPT"]], [["DROP"]])
         for chain in ("INPUT", "FORWARD", "OUTPUT")
     )
 
@@ -73,7 +79,7 @@ def complete_rules(content, family):
     # that would undo nothing, so write the empty table, if it really is empty.
     success, output = run_command([*family.command, "-S"])
 
-    if not success or output.splitlines() != UNUSED_POLICIES:
+    if not success or split_lines(output) != UNUSED_POLICIES:
         return None
 
     if content and not content.endswith("\n"):

@@ -74,7 +74,7 @@ jobs:
         shell: bash # stops if any command in a pipe fails
         run: |
           for variant in iptables-nft iptables-legacy ip6tables-nft ip6tables-legacy; do
-            sudo "$variant-save" | sed -E 's/^#.*//; s/\[[0-9]+:[0-9]+\]//' > "before-$variant"
+            sudo "$variant-save" | sed -E 's/^#.*//; /^:/s/ \[[0-9]+:[0-9]+\]$//' > "before-$variant"
           done
       - name: Run in a new, isolated network
         run: sudo unshare --net "$(which python)" -m pytest tests/integration/real --junitxml=report.xml
@@ -88,7 +88,7 @@ jobs:
         shell: bash # stops if any command in a pipe fails
         run: |
           for variant in iptables-nft iptables-legacy ip6tables-nft ip6tables-legacy; do
-            sudo "$variant-save" | sed -E 's/^#.*//; s/\[[0-9]+:[0-9]+\]//' | diff "before-$variant" -
+            sudo "$variant-save" | sed -E 's/^#.*//; /^:/s/ \[[0-9]+:[0-9]+\]$//' | diff "before-$variant" -
           done
 
   test-integrity:
