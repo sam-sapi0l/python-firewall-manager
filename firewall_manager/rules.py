@@ -3,6 +3,8 @@ from firewall_manager.backup import backup_rules
 from firewall_manager.commands import IPTABLES, run_command
 from firewall_manager.prompt import read_number
 from firewall_manager.rule import (
+    ACTIONS,
+    PROTOCOLS,
     STATES,
     Rule,
     parse_address,
@@ -151,7 +153,7 @@ def ask_rule(chain):
     """Ask for the basic fields. Returns them with the rule, or None if invalid."""
     protocol = input("Protocol (tcp/udp/any): ").lower()
 
-    if protocol not in ["tcp", "udp", "any"]:
+    if protocol not in PROTOCOLS:
         print("Invalid protocol. Please enter tcp, udp or any.")
         return None
 
@@ -170,7 +172,7 @@ def ask_rule(chain):
 
     action = input("Action (ACCEPT/DROP): ").upper()
 
-    if action not in ["ACCEPT", "DROP"]:
+    if action not in ACTIONS:
         print("Invalid action. Please enter either ACCEPT or DROP.")
         return None
 

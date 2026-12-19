@@ -9,10 +9,16 @@ SIMPLE = ("1", "tcp", "22", "ACCEPT", "f")
 
 
 def refused(firewall, capsys, *answers):
-    # The last "y" would apply the rule if the value were accepted.
-    firewall.answer(*answers, "", "", "", "", "y", "y")
+    """True when the value stops the flow before any confirmation it could pass."""
+    firewall.answer_then_apply(*answers)
     rules.create_rule()
-    return firewall.changes() == [] and "Invalid" in capsys.readouterr().out
+    confirmations = [p for p in firewall.prompts if p.startswith("Apply")]
+    return (
+        len(confirmations) == answers.count("f")
+        and not firewall.backups.exists()
+        and firewall.changes() == []
+        and "Invalid" in capsys.readouterr().out
+    )
 
 
 @pytest.mark.parametrize(
@@ -82,10 +88,35 @@ def test_asking_for_filters_is_not_a_confirmation(firewall):
     assert firewall.changes() == []
 
 
-def test_command_is_shown_again_after_filters_change_it(firewall, capsys):
-    firewall.answer(*SIMPLE, "192.0.2.7", "", "", "", "y")
+def test_filtered_command_is_shown_before_the_confirmation(
+    firewall, capsys, monkeypatch
+):
+    answers = iter([*SIMPLE, "192.0.2.7", "", "", "", "y"])
+    shown = []
+
+    def reply(prompt):
+        if prompt.startswith("Apply"):
+            shown.append(capsys.readouterr().out.splitlines())
+        return next(answers)
+
+    monkeypatch.setattr("builtins.input", reply)
     rules.create_rule()
-    assert " ".join(firewall.changes()[0]) in capsys.readouterr().out.splitlines()
+    assert " ".join(firewall.changes()[0]) in shown[-1]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        pytest.param({"protocol": "icmp", "port": 22}, id="protocol"),
+        pytest.param({"protocol": "tcp", "port": 0}, id="port-zero"),
+        pytest.param({"protocol": "tcp", "port": 65536}, id="port-too-high"),
+        pytest.param({"protocol": "tcp", "port": 22, "action": "LOG"}, id="action"),
+        pytest.param({"protocol": "tcp", "port": 22, "states": ("OPEN",)}, id="state"),
+    ],
+)
+def test_rule_object_checks_its_own_fields(fields):
+    with pytest.raises(ValueError, match="Invalid rule"):
+        Rule(**{"chain": "INPUT", "action": "DROP", **fields})
 
 
 def test_rule_object_refuses_a_port_without_tcp_or_udp():

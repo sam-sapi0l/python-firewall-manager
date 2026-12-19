@@ -84,6 +84,7 @@ def firewall(monkeypatch, tmp_path):
         calls=[],
         stdin=[],
         timeouts=[],
+        prompts=[],
         after=lambda command: None,
         fail="\0",
         chains=CHAINS,
@@ -116,7 +117,18 @@ def firewall(monkeypatch, tmp_path):
         pending = iter(answers)
         monkeypatch.setattr("builtins.input", lambda prompt="": next(pending))
 
+    def answer_then_apply(*answers):
+        """Give the answers, leave later filters blank and say yes to any confirmation."""
+        pending = iter(answers)
+
+        def reply(prompt=""):
+            state.prompts.append(prompt)
+            return next(pending, "y" if prompt.startswith("Apply") else "")
+
+        monkeypatch.setattr("builtins.input", reply)
+
     state.answer = answer
+    state.answer_then_apply = answer_then_apply
     state.changes = lambda: [
         c
         for c in state.calls

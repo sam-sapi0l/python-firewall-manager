@@ -2,6 +2,8 @@ import ipaddress
 import re
 from dataclasses import dataclass
 
+ACTIONS = ("ACCEPT", "DROP")
+PROTOCOLS = ("tcp", "udp", "any")
 STATES = ("ESTABLISHED", "INVALID", "NEW", "RELATED")
 
 # Linux limits names to 15 characters. A final "+" matches any name with that prefix.
@@ -57,6 +59,15 @@ class Rule:
     states: tuple[str, ...] = ()
 
     def __post_init__(self):
+        if self.protocol not in PROTOCOLS or self.action not in ACTIONS:
+            raise ValueError("Invalid rule: unknown protocol or action.")
+
+        if self.port is not None and not 1 <= self.port <= 65535:
+            raise ValueError("Invalid rule: port must be between 1 and 65535.")
+
+        if not set(self.states) <= set(STATES):
+            raise ValueError("Invalid rule: unknown state.")
+
         if (self.port is None) != (self.protocol == "any"):
             raise ValueError("Invalid rule: tcp and udp need a port, any cannot have one.")
 

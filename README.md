@@ -10,8 +10,9 @@ is a learning project and has not been validated for production.
 ## What it does
 
 - Lists rules and chains in the `filter` table
-- Adds, replaces and deletes rules by chain, protocol, destination port and
-  action (ACCEPT or DROP)
+- Adds and replaces rules by chain, protocol, destination port and action (ACCEPT
+  or DROP)
+- Deletes rules by number
 - Narrows a rule by source or destination address, network interface and
   connection state
 - Backs up with `iptables-save` before every change, or on demand
@@ -21,7 +22,7 @@ is a learning project and has not been validated for production.
 
 ## Usage
 
-Requires Linux, Python 3, `iptables` and root. There are no Python dependencies.
+Requires Linux, Python 3.10 or newer, `iptables` and root. There are no Python dependencies.
 
 ```bash
 git clone https://github.com/sam-sapi0l/python-firewall-manager.git
