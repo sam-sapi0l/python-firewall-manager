@@ -77,6 +77,11 @@ def test_unknown_status_is_an_error(programs, output):
         f"allow tcp ٢٢ {ANY} any {ANY} in",
         f"allow tcp 22 anywhere any {ANY} in",
         f"allow tcp 22 ::/0 any {ANY} in",
+        f"allow tcp 22 10.0.0.0/33 any {ANY} in",
+        f"allow tcp 22 10.0.0.0/255.0.256.0 any {ANY} in",
+        f"allow tcp 22 10.0.0.0/ any {ANY} in",
+        f"allow tcp 22 10.0.0.0/8/8 any {ANY} in",
+        f"allow tcp 22 10.0.0.0/٨ any {ANY} in",
         f"allow tcp 22 {ANY} any {ANY} sideways",
         f"allow tcp 22 {ANY} any {ANY} in_",
         f"allow tcp 22 {ANY} any {ANY} in_eth0!eth1",
@@ -156,11 +161,16 @@ def test_program_that_hangs_is_an_error(programs):
         read_ufw()
 
 
-def test_only_reading_commands_run_in_english(programs, monkeypatch):
+def test_only_reading_commands_run_in_a_fixed_environment(programs, monkeypatch):
+    """The programs are Python scripts and run as root, so PYTHONPATH matters."""
     monkeypatch.setenv("LANGUAGE", "pt_BR")
+    monkeypatch.setenv("PYTHONPATH", "/tmp/other")
+    monkeypatch.setenv("PATH", "/tmp/other")
     read_ufw()
     assert programs.calls == [["ufw", "status", "verbose"]]
     (kwargs,) = programs.kwargs
-    assert kwargs["env"]["LC_ALL"] == "C.UTF-8"
-    assert kwargs["env"]["LANGUAGE"] == ""
+    assert kwargs["env"] == {
+        "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
+        "LC_ALL": "C.UTF-8",
+    }
     assert kwargs["timeout"]

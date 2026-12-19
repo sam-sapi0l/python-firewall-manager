@@ -83,6 +83,22 @@ def test_addresses(desktop, version, source, target):
     }
 
 
+@pytest.mark.parametrize(
+    ("given", "stored"),
+    [
+        ("10.0.0.0/255.0.255.0", "10.0.0.0/255.0.255.0"),
+        ("10.1.2.3/0.0.255.255", "0.0.2.3/0.0.255.255"),
+        ("10.0.0.0/255.255.0.0", "10.0.0.0/16"),
+        ("10.1.2.3/16", "10.1.0.0/16"),
+        ("10.1.2.3/0", None),
+        ("10.1.2.3/0.0.0.0", None),
+    ],
+)
+def test_unusual_masks(desktop, given, stored):
+    desktop.run("ufw", "allow", "from", given)
+    assert desktop.read(UFW)["rules"][0]["source"] == stored
+
+
 def test_application_profile(desktop):
     (desktop.files / "applications.d" / "web").write_text(
         "[My Web App]\ntitle=Web\ndescription=Web\nports=80,443/tcp|443/udp\n"
@@ -104,8 +120,10 @@ def test_state_and_policies(desktop):
     status = desktop.read(UFW)
     assert status["active"] is True
     assert (status["incoming"], status["outgoing"]) == ("reject", "allow")
-    assert status["routed"] in ("deny", "disabled")
+    assert status["routed"] == "disabled"
     assert len(status["rules"]) == 2
+    desktop.run("sysctl", "-w", "net.ipv4.ip_forward=1")
+    assert desktop.read(UFW)["routed"] == "deny"
     desktop.run("ufw", "disable")
     assert desktop.read(UFW)["active"] is False
 
@@ -135,6 +153,8 @@ def test_ipv6_turned_off(desktop):
     status = desktop.read(UFW)
     assert status["ipv6"] is False
     assert [rule["version"] for rule in status["rules"]] == [4]
+    desktop.run("ufw", "--force", "enable")
+    assert "(v6)" not in desktop.run("ufw", "status")
 
 
 def test_same_number_of_rules_as_the_status(desktop):

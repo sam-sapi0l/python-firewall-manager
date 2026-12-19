@@ -113,6 +113,19 @@ def test_rule(version, line, expected):
     assert parse_rule(line, version) == Rule(**fields)
 
 
+@pytest.mark.parametrize(
+    ("address", "expected"),
+    [
+        ("10.0.0.0/255.0.255.0", "10.0.0.0/255.0.255.0"),
+        ("0.0.2.3/0.0.255.255", "0.0.2.3/0.0.255.255"),
+        ("10.0.0.0/8", "10.0.0.0/8"),
+        ("0.0.0.0/0.0.0.0", None),
+    ],
+)
+def test_masks_that_ufw_accepts(address, expected):
+    assert parse_rule(f"allow any any {ANY4} any {address} in", 4).source == expected
+
+
 def test_ipv4_rules_come_before_ipv6_rules(programs):
     programs.write_rules(4, f"allow tcp 22 {ANY4} any {ANY4} in")
     programs.write_rules(6, f"allow tcp 22 {ANY6} any {ANY6} in")
@@ -140,6 +153,8 @@ def test_second_settings_file_wins_as_in_ufw(programs):
     assert not read_ufw().ipv6
 
 
-def test_ipv6_rules_are_left_out_when_the_kernel_has_no_ipv6(programs, monkeypatch):
-    monkeypatch.setattr(ufw, "IPV6_SUPPORT", programs.settings[0] / "missing")
+def test_ipv6_rules_are_left_out_when_the_kernel_has_no_ipv6(
+    programs, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(ufw, "IPV6_SUPPORT", tmp_path / "missing")
     assert not read_ufw().ipv6

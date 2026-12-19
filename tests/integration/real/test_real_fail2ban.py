@@ -1,5 +1,8 @@
 """Scope: the bans read are the ones real fail2ban holds."""
 
+import os
+import signal
+
 BANS = "fail2ban.read_bans()"
 
 
@@ -19,3 +22,18 @@ def test_stopped_server(desktop):
     kind, message = desktop.read(BANS)
     assert kind == "NotRunning"
     assert "systemctl start fail2ban" in message
+
+
+def test_server_that_died_and_left_its_socket(desktop):
+    desktop.run("fail2ban-client", "start")
+    state = desktop.root / "run" / "fail2ban"
+    os.kill(int((state / "fail2ban.pid").read_text()), signal.SIGKILL)
+    (state / "fail2ban.pid").unlink()
+    assert (state / "fail2ban.sock").exists()
+    assert desktop.read(BANS)[0] == "NotRunning"
+
+
+def test_ban_that_is_not_an_address(desktop):
+    desktop.run("fail2ban-client", "start")
+    desktop.run("fail2ban-client", "set", "web", "banip", "user 'x'")
+    assert desktop.read(BANS)["web"] == ["user 'x'"]

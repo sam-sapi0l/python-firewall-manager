@@ -1,10 +1,12 @@
 """Runs the programs whose state is shown, only to read it."""
 
-import os
 import shutil
 
 from firewall_manager.commands import run_command
 from firewall_manager.text import printable
+
+# Nothing else is passed on: these programs run as root, and some are Python scripts.
+ENVIRONMENT = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"}
 
 
 class StatusError(Exception):
@@ -20,12 +22,10 @@ class NotInstalled(StatusError):
 
 def read_output(command, name):
     """Return what the command prints, in English. Raises StatusError."""
-    if shutil.which(command[0]) is None:
+    if shutil.which(command[0], path=ENVIRONMENT["PATH"]) is None:
         raise NotInstalled(f"{name} is not installed.")
 
-    # LANGUAGE comes before LC_ALL when Python programs choose a translation.
-    env = {**os.environ, "LC_ALL": "C.UTF-8", "LANGUAGE": ""}
-    success, output = run_command(command, env=env)
+    success, output = run_command(command, env=ENVIRONMENT)
 
     if not success:
         raise StatusError(f"Could not read {name}: {' '.join(output.split())}")

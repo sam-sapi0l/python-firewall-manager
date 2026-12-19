@@ -48,12 +48,16 @@ def test_not_installed(programs):
         read_bans()
 
 
-def test_not_running_says_what_to_do(programs):
-    programs.answers["fail2ban-client"] = (
-        255,
-        "",
-        "ERROR   Failed to access socket path: /x. Is fail2ban running?",
-    )
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Failed to access socket path: /x. Is fail2ban running?",
+        "[Errno 111] Connection refused\nUnable to contact server. Is it running?",
+    ],
+    ids=["no socket", "socket left behind"],
+)
+def test_not_running_says_what_to_do(programs, message):
+    programs.answers["fail2ban-client"] = (255, "", f"ERROR   {message}")
     with pytest.raises(NotRunning, match="systemctl start fail2ban"):
         read_bans()
 

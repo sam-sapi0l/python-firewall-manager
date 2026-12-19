@@ -244,8 +244,10 @@ def programs(monkeypatch, tmp_path):
         code, stdout, stderr = answer
         return subprocess.CompletedProcess(command, code, stdout, stderr)
 
-    def which(name, *args, **kwargs):
-        return None if name in state.missing else f"/usr/sbin/{name}"
+    def which(name, path=""):
+        """The programs are in /usr/sbin, which is not in the PATH of every user."""
+        found = "/usr/sbin" in path.split(":") and name not in state.missing
+        return f"/usr/sbin/{name}" if found else None
 
     state.rules = {4: tmp_path / "user.rules", 6: tmp_path / "user6.rules"}
     state.settings = (tmp_path / "default", tmp_path / "ufw.conf")

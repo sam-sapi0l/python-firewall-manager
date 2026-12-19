@@ -186,12 +186,18 @@ def _port(text):
 
 
 def _address(text, version):
-    network = ipaddress.ip_network(text, strict=False)
+    address, _, mask = text.partition("/")
 
-    if network.version != version:
+    if ipaddress.ip_address(address).version != version:
         raise ValueError("address of the other IP version")
 
-    return text if network.prefixlen else None
+    # UFW accepts masks such as 255.0.255.0, which ip_network() refuses.
+    if version == 4 and "." in mask:
+        any_address = int(ipaddress.IPv4Address(mask)) == 0
+    else:
+        any_address = ipaddress.ip_network(text, strict=False).prefixlen == 0
+
+    return None if any_address else text
 
 
 def _app(text):

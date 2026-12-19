@@ -6,6 +6,7 @@ Not part of the default run. CI starts it with: sudo unshare --net ... pytest te
 import json
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -103,6 +104,8 @@ mount --bind "$1/default-ufw" /etc/default/ufw
 mount --bind "$1/fail2ban" /etc/fail2ban
 mount --bind "$1/run" /run
 ip link set lo up
+echo 0 > /proc/sys/net/ipv4/ip_forward
+echo 0 > /proc/sys/net/ipv6/conf/all/forwarding
 echo ready
 exec sleep 600
 """
@@ -194,8 +197,9 @@ def desktop(tmp_path):
     try:
         assert keeper.stdout.readline() == "ready\n"
         yield SimpleNamespace(run=run, read=read, files=ufw_files, root=tmp_path)
-        if (tmp_path / "run" / "fail2ban" / "fail2ban.sock").exists():
-            run("fail2ban-client", "stop")
     finally:
+        pid = tmp_path / "run" / "fail2ban" / "fail2ban.pid"
+        if pid.exists():
+            os.kill(int(pid.read_text()), signal.SIGKILL)
         keeper.kill()
         keeper.wait()
