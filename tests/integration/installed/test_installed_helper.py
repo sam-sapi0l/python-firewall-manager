@@ -6,7 +6,9 @@ from pathlib import Path
 import pytest
 
 from firewall_manager import client
+from firewall_manager.services import OTHER_FIREWALLS
 
+REFUSED = "Error executing command as another user: "
 LIBRARY = Path("/usr/lib/firewall-manager")
 
 
@@ -21,20 +23,37 @@ def test_state_for_a_user_with_permission(run, allowed):
     assert status == "Status: inactive\n"
     assert system.ufw.active is False
     assert isinstance(system.bans, client.NotRunning)
-    assert isinstance(system.other_firewalls, tuple)
+    services = [name.removesuffix(".service") for name in OTHER_FIREWALLS]
+    active = [s for s in services if run("systemctl", "is-active", s)[0] == 0]
+    assert system.other_firewalls == tuple(active)
 
 
 @pytest.mark.parametrize("arguments", [(), ("other",), ("--help",)])
 def test_permission_does_not_cover_other_requests(run, allowed, arguments):
-    code, output, _ = run(*client.COMMAND[:-1], *arguments)
-    assert code == 127
-    assert output == ""
+    code, output, errors = run(*client.COMMAND[:-1], *arguments)
+    assert (code, output) == (127, "")
+    assert REFUSED in errors
+
+
+def test_helper_refuses_what_polkit_does_not_compare(run, allowed):
+    code, output, errors = run(*client.COMMAND, "extra")
+    assert (code, output) == (2, "")
+    assert errors.startswith("Usage:")
+
+
+def test_failure_is_seen_when_the_caller_ignores_child_signals(run, allowed):
+    script = (
+        "import os, signal, sys; signal.signal(signal.SIGCHLD, signal.SIG_IGN);"
+        "os.execv(sys.argv[1], sys.argv[1:])"
+    )
+    answer = run("/usr/bin/python3", "-c", script, *client.COMMAND)
+    assert isinstance(client.parse_answer(*answer).bans, client.NotRunning)
 
 
 def test_permission_does_not_cover_other_programs(run, allowed):
-    code, output, _ = run(*client.COMMAND[:-2], "/usr/bin/id", "status")
-    assert code == 127
-    assert output == ""
+    code, output, errors = run(*client.COMMAND[:-2], "/usr/bin/id", "status")
+    assert (code, output) == (127, "")
+    assert REFUSED in errors
 
 
 @pytest.mark.parametrize("arguments", [(), ("other",), ("status", "status")])
@@ -51,19 +70,27 @@ def test_normal_user_cannot_run_it_directly(run):
 def test_code_of_the_caller_is_not_loaded(run, tmp_path):
     for name in ("json", "ufw", "firewall_manager", "sitecustomize"):
         (tmp_path / f"{name}.py").write_text("raise SystemExit(99)\n")
+    for name in ("ufw", "fail2ban-client", "systemctl", "python3"):
+        program = tmp_path / name
+        program.write_text(f"#!/bin/sh\ntouch '{tmp_path}/loaded'\n")
+        program.chmod(0o755)
     evil = [f"PYTHONPATH={tmp_path}", f"PATH={tmp_path}", f"HOME={tmp_path}"]
     command = ["sudo", "/usr/bin/env", *evil, client.HELPER, "status"]
     system = client.parse_answer(*run(*command, cwd=tmp_path))
     assert system.ufw.active is False
+    assert isinstance(system.bans, client.NotRunning)
+    assert isinstance(system.other_firewalls, tuple)
+    assert not (tmp_path / "loaded").exists()
 
 
 def test_only_root_can_change_what_root_runs():
     parts = [Path(client.HELPER), LIBRARY, *LIBRARY.rglob("*")]
     parts += list(Path("/usr/share/polkit-1/actions").glob("*firewall-manager*"))
     assert len(parts) == 12
-    for path in parts:
+    for path in {*parts, *(parent for part in parts for parent in part.parents)}:
         info = path.lstat()
         assert info.st_uid == 0, path
+        assert not path.is_symlink(), path
         assert not info.st_mode & (stat.S_IWGRP | stat.S_IWOTH), path
 
 

@@ -7,6 +7,7 @@ caller writes reaches a command. It prints one line of JSON.
 import dataclasses
 import json
 import os
+import signal
 import sys
 
 from firewall_manager.fail2ban import read_bans
@@ -44,6 +45,10 @@ def main(arguments):
     if os.geteuid() != 0:
         print("This program must be started by pkexec.", file=sys.stderr)
         return 1
+
+    # If the caller ignores this signal, so does this process, and Python would then
+    # report every failed program as successful.
+    signal.signal(signal.SIGCHLD, signal.SIG_DFL)
 
     answer = {"version": VERSION, **OPERATIONS[arguments[0]]()}
     print(json.dumps(answer, default=dataclasses.asdict))

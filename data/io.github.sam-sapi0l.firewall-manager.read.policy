@@ -6,7 +6,8 @@
   <vendor>Firewall Manager</vendor>
   <vendor_url>https://github.com/sam-sapi0l/python-firewall-manager</vendor_url>
 
-  <!-- Other requests do not match argv1, so they never use this permission. -->
+  <!-- polkit compares only the path and the first argument. The helper refuses any
+       other argument. "keep" means no new password for a few minutes. -->
   <action id="io.github.sam-sapi0l.firewall-manager.read">
     <description>Read the firewall state</description>
     <message>Authentication is required to read the firewall state</message>

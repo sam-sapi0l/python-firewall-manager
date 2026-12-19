@@ -1,7 +1,8 @@
 """Asks the helper installed in this machine, through real pkexec.
 
-Not part of the default run. It adds a permission rule, so it runs only in the
-disposable machine of GitHub Actions, as a normal user.
+Not part of the default run. It adds a permission rule, so it is only for the
+disposable machine of GitHub Actions. The check below prevents mistakes; it is
+not a protection.
 """
 
 import os
@@ -55,17 +56,24 @@ def run():
 @pytest.fixture
 def allowed(run):
     """The user may use the reading permission without a password."""
-    result = subprocess.run(
-        ["sudo", "tee", RULE], input=ALLOW, text=True, capture_output=True, check=True
-    )
-    assert result.stdout == ALLOW
-    deadline = time.monotonic() + 20
-    # polkit notices the new file by itself, after a moment.
-    while run(*client.COMMAND)[0] == 127:
-        assert time.monotonic() < deadline, run(*client.COMMAND)
-        time.sleep(0.5)
-    yield
-    subprocess.run(["sudo", "rm", RULE], check=True)
-    while run(*client.COMMAND)[0] != 127:
-        assert time.monotonic() < deadline + 20, "the permission was not removed"
-        time.sleep(0.5)
+
+    def wait_for(code):
+        """polkit notices a new or removed file by itself, after a moment."""
+        deadline = time.monotonic() + 20
+        while (answer := run(*client.COMMAND))[0] != code:
+            assert time.monotonic() < deadline, answer
+            time.sleep(0.5)
+
+    try:
+        subprocess.run(
+            ["sudo", "tee", RULE],
+            input=ALLOW,
+            text=True,
+            stdout=subprocess.DEVNULL,
+            check=True,
+        )
+        wait_for(0)
+        yield
+    finally:
+        subprocess.run(["sudo", "rm", "-f", RULE], check=True)
+        wait_for(127)

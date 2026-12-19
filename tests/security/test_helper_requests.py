@@ -1,6 +1,7 @@
 """Scope: the helper runs as root, so it does only what is on its list."""
 
 import ast
+import signal
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -46,6 +47,31 @@ def test_refuses_to_run_without_root(monkeypatch, programs, capsys):
     assert helper.main(["status"]) == 1
     assert capsys.readouterr().out == ""
     assert programs.calls == []
+
+
+def test_ignored_child_signal_is_not_inherited(monkeypatch, programs):
+    """With it, Python takes every failed program as successful."""
+    monkeypatch.setattr("os.geteuid", lambda: 0)
+    seen = []
+    monkeypatch.setitem(
+        helper.OPERATIONS, "status", lambda: seen.append(get(signal.SIGCHLD)) or {}
+    )
+    get = signal.getsignal
+    previous = signal.signal(signal.SIGCHLD, signal.SIG_IGN)
+    try:
+        helper.main(["status"])
+    finally:
+        signal.signal(signal.SIGCHLD, previous)
+    assert seen == [signal.SIG_DFL]
+
+
+def test_program_that_cannot_start_does_not_hide_the_rest(programs):
+    programs.answers["ufw"] = OSError(24, "Too many open files")
+    programs.answers["fail2ban-client"] = (0, "[]", "")
+    programs.answers["systemctl"] = (1, "", "no bus")
+    answer = helper.read_status()
+    assert "Too many open files" in answer["ufw"]["message"]
+    assert answer["bans"] == {"value": {}}
 
 
 def test_programs_do_not_receive_the_input_of_the_caller(programs):

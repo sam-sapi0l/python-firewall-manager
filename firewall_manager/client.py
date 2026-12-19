@@ -13,6 +13,7 @@ HELPER = "/usr/libexec/firewall-manager-helper"
 # Without the internal agent, pkexec never asks for a password in a terminal.
 COMMAND = ["/usr/bin/pkexec", "--disable-internal-agent", HELPER, "status"]
 
+POLICIES = {"allow", "deny", "reject", "disabled"}
 ERRORS = {kind.__name__: kind for kind in (StatusError, NotInstalled, NotRunning)}
 
 
@@ -45,7 +46,7 @@ def parse_answer(code, output, errors):
     try:
         answer = expect(dict, json.loads(output))
 
-        if answer.pop("version", None) != VERSION:
+        if expect(int, answer.pop("version", None)) != VERSION:
             raise ValueError("another version")
 
         return _build(
@@ -80,13 +81,29 @@ def _build(kind, data, **ready):
 
 def _status(data):
     rules = expect(list, expect(dict, data).get("rules"))
-    return _build(Status, data, rules=tuple(_rule(rule) for rule in rules))
+    status = _build(Status, data, rules=tuple(_rule(rule) for rule in rules))
+    policies = (status.incoming, status.outgoing, status.routed)
+
+    # The policies are known only while UFW is active.
+    if not set(policies) <= (POLICIES if status.active else {None}):
+        raise ValueError("unknown policy")
+
+    return status
 
 
 def _rule(data):
     # Fields that are not set can be left out.
     unset = {field.name: None for field in fields(Rule) if field.default is None}
-    return _build(Rule, {**unset, **expect(dict, data)})
+    rule = _build(Rule, {**unset, **expect(dict, data)})
+
+    if (
+        rule.version not in (4, 6)
+        or rule.action not in ("allow", "deny", "reject", "limit")
+        or rule.direction not in ("in", "out", "routed")
+    ):
+        raise ValueError("unknown rule")
+
+    return rule
 
 
 def _bans(data):

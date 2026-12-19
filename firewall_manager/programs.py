@@ -22,7 +22,7 @@ class NotInstalled(StatusError):
 
 def expect(kind, value):
     """Return the value if it has this type. Raises TypeError."""
-    if not isinstance(value, kind):
+    if not isinstance(value, kind) or (kind is int and isinstance(value, bool)):
         raise TypeError(f"expected {kind}")
 
     return value

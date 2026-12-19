@@ -102,7 +102,7 @@ jobs:
         run: sudo sh data/install-helper.sh
       - name: Ask the installed helper through pkexec, as a normal user
         run: |
-          python -m pytest tests/integration/installed --junitxml=installed.xml
+          python -m pytest tests/integration/installed -p no:cacheprovider --junitxml=installed.xml
           python .github/scripts/check_tests.py report installed.xml
       - name: The host rules and settings did not change
         if: always()

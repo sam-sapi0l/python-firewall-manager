@@ -7,7 +7,8 @@
 - Added the code that reads UFW rules, fail2ban bans and the state of
   three other firewall services, for the planned desktop app. The menu does not use it yet.
 - Added the helper that will read this state as root for the desktop app. It accepts
-  one request, and polkit asks for an administrator password.
+  one request. polkit asks for an administrator password, and can keep the
+  permission for a few minutes.
 
 ## 0.4.0 - 2026-12-19
 
