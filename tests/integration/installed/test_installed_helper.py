@@ -24,7 +24,9 @@ def test_state_for_a_user_with_permission(run, allowed):
     assert system.ufw.active is False
     assert isinstance(system.bans, client.NotRunning)
     show = ("systemctl", "show", "--property=ActiveState", "--value")
-    states = {name: run(*show, name)[1].strip() for name in OTHER_FIREWALLS}
+    answers = {name: run(*show, name) for name in OTHER_FIREWALLS}
+    assert all(code == 0 and state.strip() for code, state, _ in answers.values())
+    states = {name: state.strip() for name, (_, state, _) in answers.items()}
     assert system.other_firewalls == tuple(
         name.removesuffix(".service")
         for name, state in states.items()
@@ -91,9 +93,10 @@ def test_only_root_can_change_what_root_runs():
     parts = [Path(client.HELPER), LIBRARY, *LIBRARY.rglob("*")]
     parts += list(Path("/usr/share/polkit-1/actions").glob("*firewall-manager*"))
     assert len(parts) == 12
-    # Whoever can change a folder above the code can replace the code. GitHub leaves
-    # /usr/share open to all, so the folders above the permission file are left out.
-    above = {*Path(client.HELPER).parents, *LIBRARY.parents}
+    # Whoever can change a folder can replace what is in it. The only exception is
+    # /usr/share, which GitHub leaves open to all in its machines.
+    above = {parent for part in parts for parent in part.parents}
+    above.remove(Path("/usr/share"))
     for path in {*parts, *above}:
         info = path.lstat()
         assert info.st_uid == 0, path
