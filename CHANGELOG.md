@@ -2,12 +2,25 @@
 
 ## Unreleased
 
-- Rewrote the README. The old one gave a wrong install command and said the tool
-  checks for root, which it does not do yet.
+- Rewrote the README. The old one gave a wrong install command.
 - Added a license, a security policy and this changelog.
 - Added the first automated tests and a CI workflow that runs on `main` and on
   pull requests.
 - The tool can also be started with `python3 -m firewall_manager`.
+
+### Fixed
+
+- The tool now refuses to start without root. Earlier versions said they did but
+  never ran the check.
+- Backups made in the same second no longer overwrite each other.
+- Backups and logs are readable only by their owner.
+- A backup is tested with `iptables-restore --test` before it is applied.
+- Failed operations are logged, and a line break in a file name cannot add a
+  fake log entry.
+- Commands stop after 30 seconds, and `iptables` waits up to 5 seconds for its
+  lock.
+- Number prompts accept only the digits 0 to 9.
+- Ctrl-D and Ctrl-C exit without a traceback.
 
 ## 0.2.0 - 2026-09-02
 
