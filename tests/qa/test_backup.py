@@ -25,12 +25,12 @@ def test_failed_iptables_save_leaves_no_file(firewall):
 
 def test_restore_sends_the_selected_file_to_iptables_restore(firewall):
     firewall.backups.mkdir()
-    (firewall.backups / "a.rules").write_text("first")
-    (firewall.backups / "b.rules").write_text("second")
+    (firewall.backups / "a.rules").write_text("# first\n" + firewall.saved)
+    (firewall.backups / "b.rules").write_text("# second\n" + firewall.saved)
     firewall.answer("2", "y")
     backup.restore_rules()
     assert firewall.calls[-1] == ["iptables-restore"]
-    assert firewall.stdin == ["second", "second"]
+    assert firewall.stdin == ["# second\n" + firewall.saved] * 2
 
 
 def test_restore_without_backups_says_so(firewall, capsys):
@@ -41,8 +41,8 @@ def test_restore_without_backups_says_so(firewall, capsys):
 
 def test_restore_lists_only_rules_files(firewall, capsys):
     firewall.backups.mkdir()
-    (firewall.backups / "a.rules").write_text("")
-    (firewall.backups / "notes.txt").write_text("")
+    (firewall.backups / "a.rules").write_text(firewall.saved)
+    (firewall.backups / "notes.txt").write_text(firewall.saved)
     firewall.answer("1", "n")
     backup.restore_rules()
     assert "notes.txt" not in capsys.readouterr().out
@@ -50,7 +50,7 @@ def test_restore_lists_only_rules_files(firewall, capsys):
 
 def test_failed_restore_shows_the_error(firewall, capsys):
     firewall.backups.mkdir()
-    (firewall.backups / "a.rules").write_text("bad")
+    (firewall.backups / "a.rules").write_text(firewall.saved)
     firewall.answer("1", "y")
 
     def fail_after_the_test(command):

@@ -2,7 +2,8 @@
 
 HOST_FIREWALL_GUARD: tests never reach the host firewall. In-process tests
 cannot start any process. Integration tests run a copy of the CLI whose PATH
-holds only fake iptables binaries.
+holds only fake iptables binaries. The exception is tests/integration/real, which
+uses real iptables and refuses to run outside a new, empty network namespace.
 """
 
 import json
@@ -27,7 +28,13 @@ target     prot opt source               destination
 Chain DOCKER-USER (1 references)
 target     prot opt source               destination
 """
-SAVED = "*filter\n:INPUT ACCEPT [0:0]\nCOMMIT\n"
+SAVED = """*filter
+:INPUT ACCEPT [0:0]
+:FORWARD DROP [0:0]
+:OUTPUT ACCEPT [0:0]
+:DOCKER-USER - [0:0]
+COMMIT
+"""
 
 FAKE_BINARY = """
 import json, os, sys
@@ -89,6 +96,7 @@ def firewall(monkeypatch, tmp_path):
         fail="\0",
         chains=CHAINS,
         saved=SAVED,
+        policies="-P INPUT ACCEPT\n-P FORWARD ACCEPT\n-P OUTPUT ACCEPT\n",
         backups=tmp_path / "backups",
         log=tmp_path / "logs" / "iptables_manager.log",
     )
@@ -111,6 +119,8 @@ def firewall(monkeypatch, tmp_path):
             output = state.saved
         elif "-L" in command:
             output = state.chains
+        elif "-S" in command:
+            output = state.policies
         return subprocess.CompletedProcess(command, 0, output, "")
 
     def answer(*answers):

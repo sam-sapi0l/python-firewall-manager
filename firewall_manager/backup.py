@@ -3,12 +3,73 @@ from itertools import count
 from pathlib import Path
 
 from firewall_manager.audit import write_audit_log
-from firewall_manager.commands import run_command
+from firewall_manager.commands import IPTABLES, run_command
 from firewall_manager.files import create_private_file, ensure_private_dir
 from firewall_manager.prompt import read_number
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 BACKUP_DIR = BASE_DIR / "backups"
+
+
+UNUSED_POLICIES = ["-P INPUT ACCEPT", "-P FORWARD ACCEPT", "-P OUTPUT ACCEPT"]
+UNUSED_FILTER_TABLE = """*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+:OUTPUT ACCEPT [0:0]
+COMMIT
+"""
+
+
+def read_tables(content):
+    """Return {table: lines} from iptables-save output, or None if malformed."""
+    tables: dict[str, list[str]] = {}
+    current = None
+
+    for line in content.splitlines():
+        if not line or line.startswith("#"):
+            continue
+
+        if line.startswith("*"):
+            if current is not None or line in tables:
+                return None
+            current = tables[line] = []
+        elif current is None:
+            return None
+        elif line == "COMMIT":
+            current = None
+        else:
+            current.append(line)
+
+    return tables if current is None else None
+
+
+def has_filter_table(tables):
+    """True if the tables can replace the whole filter table, policies included."""
+    chains = [line.split()[0] for line in tables.get("*filter", [])]
+    return all(f":{chain}" in chains for chain in ("INPUT", "FORWARD", "OUTPUT"))
+
+
+def complete_rules(content):
+    """Return rules that can undo a change to the filter table, or None."""
+    tables = read_tables(content)
+
+    if tables is None:
+        return None
+
+    if "*filter" in tables:
+        return content if has_filter_table(tables) else None
+
+    # The nft variant prints nothing for a table that was never used. Restoring
+    # that would undo nothing, so write the empty table, if it really is empty.
+    success, output = run_command([*IPTABLES, "-S"])
+
+    if not success or output.splitlines() != UNUSED_POLICIES:
+        return None
+
+    if content and not content.endswith("\n"):
+        content += "\n"
+
+    return content + UNUSED_FILTER_TABLE
 
 
 def save_backup(content):
@@ -37,8 +98,15 @@ def backup_rules():
         write_audit_log("FAILED BACKUP")
         return False
 
+    content = complete_rules(output)
+
+    if content is None:
+        print("Failed to backup rules: the output of iptables-save is incomplete.")
+        write_audit_log("FAILED BACKUP")
+        return False
+
     try:
-        filename = save_backup(output)
+        filename = save_backup(content)
     except OSError as error:
         print(f"Failed to write backup file: {error}")
         write_audit_log("FAILED BACKUP")
@@ -92,7 +160,12 @@ def restore_rules():
         write_audit_log(f"FAILED RESTORE file={selected_backup.name}")
         return
 
-    success, output = run_command(["iptables-restore", "--test"], content)
+    tables = read_tables(content)
+
+    if tables is None or not has_filter_table(tables):
+        success, output = False, "The filter table is missing or incomplete."
+    else:
+        success, output = run_command(["iptables-restore", "--test"], content)
 
     if not success:
         print("Restore aborted because this is not a valid backup.")

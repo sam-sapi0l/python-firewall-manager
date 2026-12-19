@@ -2,6 +2,7 @@
 
 import os
 import stat
+from datetime import datetime
 
 import pytest
 
@@ -19,12 +20,24 @@ def mode(path):
     return stat.S_IMODE(path.stat().st_mode)
 
 
-def test_backups_in_the_same_second_are_all_kept(firewall):
-    for content in ("first", "second", "third"):
+def test_backups_in_the_same_second_are_all_kept(firewall, monkeypatch):
+    class Frozen(datetime):
+        @classmethod
+        def now(cls):
+            return cls(2026, 1, 2, 3, 4, 5)
+
+    monkeypatch.setattr(backup, "datetime", Frozen)
+    contents = [f"# {n}\n{firewall.saved}" for n in ("first", "second", "third")]
+    for content in contents:
         firewall.saved = content
         assert backup.backup_rules() is True
     saved = sorted(firewall.backups.iterdir())
-    assert [p.read_text() for p in saved] == ["first", "second", "third"]
+    assert [p.read_text() for p in saved] == contents
+    assert [p.name.removeprefix("iptables_backup_20260102_030405") for p in saved] == [
+        ".rules",
+        "_02.rules",
+        "_03.rules",
+    ]
 
 
 def test_backup_file_is_private(firewall):

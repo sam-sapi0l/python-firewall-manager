@@ -58,6 +58,37 @@ jobs:
       - name: No test was skipped
         run: python .github/scripts/check_tests.py report report.xml
 
+  real-iptables:
+    name: Tests with real iptables
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: python -m pip install -e ".[test]"
+      - name: Save the host rules
+        run: |
+          for variant in nft legacy; do
+            sudo "iptables-$variant-save" | sed -E 's/^#.*//; s/\[[0-9]+:[0-9]+\]//' > "before-$variant"
+          done
+      - name: Run in a new, isolated network
+        run: sudo unshare --net "$(which python)" -m pytest tests/integration/real --junitxml=report.xml
+      - name: Both variants ran and no test was skipped
+        run: |
+          python .github/scripts/check_tests.py report report.xml
+          grep -q '\[nft\]' report.xml
+          grep -q '\[legacy\]' report.xml
+      - name: The host rules did not change
+        if: always()
+        run: |
+          for variant in nft legacy; do
+            sudo "iptables-$variant-save" | sed -E 's/^#.*//; s/\[[0-9]+:[0-9]+\]//' | diff "before-$variant" -
+          done
+
   test-integrity:
     name: Tests were not weakened
     runs-on: ubuntu-24.04
