@@ -23,9 +23,13 @@ def test_state_for_a_user_with_permission(run, allowed):
     assert status == "Status: inactive\n"
     assert system.ufw.active is False
     assert isinstance(system.bans, client.NotRunning)
-    services = [name.removesuffix(".service") for name in OTHER_FIREWALLS]
-    active = [s for s in services if run("systemctl", "is-active", s)[0] == 0]
-    assert system.other_firewalls == tuple(active)
+    show = ("systemctl", "show", "--property=ActiveState", "--value")
+    states = {name: run(*show, name)[1].strip() for name in OTHER_FIREWALLS}
+    assert system.other_firewalls == tuple(
+        name.removesuffix(".service")
+        for name, state in states.items()
+        if state not in ("inactive", "failed")
+    )
 
 
 @pytest.mark.parametrize("arguments", [(), ("other",), ("--help",)])
@@ -72,7 +76,7 @@ def test_code_of_the_caller_is_not_loaded(run, tmp_path):
         (tmp_path / f"{name}.py").write_text("raise SystemExit(99)\n")
     for name in ("ufw", "fail2ban-client", "systemctl", "python3"):
         program = tmp_path / name
-        program.write_text(f"#!/bin/sh\ntouch '{tmp_path}/loaded'\n")
+        program.write_text(f"#!/bin/sh\n: > '{tmp_path}/loaded'\n")
         program.chmod(0o755)
     evil = [f"PYTHONPATH={tmp_path}", f"PATH={tmp_path}", f"HOME={tmp_path}"]
     command = ["sudo", "/usr/bin/env", *evil, client.HELPER, "status"]
@@ -87,7 +91,10 @@ def test_only_root_can_change_what_root_runs():
     parts = [Path(client.HELPER), LIBRARY, *LIBRARY.rglob("*")]
     parts += list(Path("/usr/share/polkit-1/actions").glob("*firewall-manager*"))
     assert len(parts) == 12
-    for path in {*parts, *(parent for part in parts for parent in part.parents)}:
+    # Whoever can change a folder above the code can replace the code. GitHub leaves
+    # /usr/share open to all, so the folders above the permission file are left out.
+    above = {*Path(client.HELPER).parents, *LIBRARY.parents}
+    for path in {*parts, *above}:
         info = path.lstat()
         assert info.st_uid == 0, path
         assert not path.is_symlink(), path

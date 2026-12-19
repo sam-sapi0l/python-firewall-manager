@@ -13,7 +13,7 @@ HELPER = "/usr/libexec/firewall-manager-helper"
 # Without the internal agent, pkexec never asks for a password in a terminal.
 COMMAND = ["/usr/bin/pkexec", "--disable-internal-agent", HELPER, "status"]
 
-POLICIES = {"allow", "deny", "reject", "disabled"}
+POLICIES = {"allow", "deny", "reject"}
 ERRORS = {kind.__name__: kind for kind in (StatusError, NotInstalled, NotRunning)}
 
 
@@ -31,7 +31,11 @@ class System:
 
 
 def parse_answer(code, output, errors):
-    """Return the System in the answer of COMMAND. Raises StatusError."""
+    """Return the System in the answer of COMMAND. Raises StatusError.
+
+    The helper runs as root and is trusted. The checks are for an answer that was
+    cut, or that comes from another version.
+    """
     reason = " ".join(errors.split())
 
     if code == 126:
@@ -82,10 +86,10 @@ def _build(kind, data, **ready):
 def _status(data):
     rules = expect(list, expect(dict, data).get("rules"))
     status = _build(Status, data, rules=tuple(_rule(rule) for rule in rules))
-    policies = (status.incoming, status.outgoing, status.routed)
+    known = POLICIES if status.active else {None}  # known only while UFW is active
+    routed = {*known, "disabled"} if status.active else known
 
-    # The policies are known only while UFW is active.
-    if not set(policies) <= (POLICIES if status.active else {None}):
+    if not {status.incoming, status.outgoing} <= known or status.routed not in routed:
         raise ValueError("unknown policy")
 
     return status

@@ -35,6 +35,11 @@ def test_good_answer():
     assert system.other_firewalls == ()
 
 
+def test_routed_traffic_can_be_disabled():
+    output = answer(ufw={"value": {**UFW, "routed": "disabled"}})
+    assert client.parse_answer(0, output, "").ufw.routed == "disabled"
+
+
 @pytest.mark.parametrize(
     "output",
     [
@@ -50,6 +55,9 @@ def test_good_answer():
         answer(ufw={"value": {**UFW, "incoming": None}}),
         answer(ufw={"value": {**UFW, "routed": None}}),
         answer(ufw={"value": {**UFW, "outgoing": "maybe"}}),
+        answer(ufw={"value": {**UFW, "incoming": "disabled"}}),
+        answer(ufw={"value": {**UFW, "outgoing": "disabled"}}),
+        answer(ufw={"value": {**UFW, "routed": "maybe"}}),
         answer(ufw={"value": {**UFW, "active": False}}),
         answer(ufw={"value": {**UFW, "rules": [{**RULE, "version": True}]}}),
         answer(ufw={"value": {**UFW, "rules": [{**RULE, "version": 5}]}}),

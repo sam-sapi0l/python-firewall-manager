@@ -77,3 +77,4 @@ def allowed(run):
     finally:
         subprocess.run(["sudo", "rm", "-f", RULE], check=True)
         wait_for(127)
+        assert "as another user" in run(*client.COMMAND)[2]
