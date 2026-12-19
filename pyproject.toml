@@ -28,7 +28,7 @@ branch = true
 source = ["firewall_manager"]
 
 [tool.coverage.report]
-fail_under = 77
+fail_under = 80
 
 [tool.bandit]
 # B404 only flags the subprocess import. Each call is still checked.

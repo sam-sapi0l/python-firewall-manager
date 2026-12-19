@@ -1,4 +1,6 @@
-from firewall_manager.menu import menu_options
+import sys
+
+from firewall_manager.menu import main
 
 if __name__ == "__main__":
-    menu_options()
+    sys.exit(main())

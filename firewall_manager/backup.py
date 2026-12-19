@@ -1,33 +1,47 @@
-import subprocess
 from datetime import datetime
+from itertools import count
 from pathlib import Path
 
 from firewall_manager.audit import write_audit_log
 from firewall_manager.commands import run_command
+from firewall_manager.files import create_private_file, ensure_private_dir
+from firewall_manager.prompt import read_number
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 BACKUP_DIR = BASE_DIR / "backups"
 
 
-def backup_rules():
-    BACKUP_DIR.mkdir(exist_ok=True)
+def save_backup(content):
+    ensure_private_dir(BACKUP_DIR)
 
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+    for number in count(1):
+        suffix = "" if number == 1 else f"_{number:02}"
+        filename = BACKUP_DIR / f"iptables_backup_{timestamp}{suffix}.rules"
+
+        try:
+            create_private_file(filename, content)
+        except FileExistsError:
+            continue
+
+        return filename
+
+
+def backup_rules():
     success, output = run_command(["iptables-save"])
 
     if not success:
         print("Failed to backup rules.")
         print(output)
+        write_audit_log("FAILED BACKUP")
         return False
 
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-
-    filename = BACKUP_DIR / f"iptables_backup_{timestamp}.rules"
-
     try:
-        with open(filename, "w") as backup_file:
-            backup_file.write(output)
+        filename = save_backup(output)
     except OSError as error:
         print(f"Failed to write backup file: {error}")
+        write_audit_log("FAILED BACKUP")
         return False
 
     print(f"Backup created successfully: {filename}")
@@ -51,7 +65,7 @@ def restore_rules():
         print(f"{index} - {backup.name}")
 
     try:
-        choice = int(input("Select backup: "))
+        choice = read_number("Select backup: ")
     except ValueError:
         print("Selection must be an integer.")
         return
@@ -70,35 +84,32 @@ def restore_rules():
         print("Operation cancelled.")
         return
 
+    # Read once, so the content tested is the content applied.
+    try:
+        content = selected_backup.read_text()
+    except (OSError, UnicodeDecodeError) as error:
+        print(f"Failed to read backup file: {error}")
+        write_audit_log(f"FAILED RESTORE file={selected_backup.name}")
+        return
+
+    success, output = run_command(["iptables-restore", "--test"], content)
+
+    if not success:
+        print("Restore aborted because this is not a valid backup.")
+        print(output)
+        write_audit_log(f"FAILED RESTORE file={selected_backup.name}")
+        return
+
     if not backup_rules():
         print("Restore aborted because current rules could not be backed up.")
         return
 
-    try:
-        with open(selected_backup, "r") as backup_file:
-            # Fixed command, never a shell.
-            result = subprocess.run(  # nosec B603 B607
-                ["iptables-restore"],
-                stdin=backup_file,
-                capture_output=True,
-                text=True,
-                check=False
-            )
+    success, output = run_command(["iptables-restore"], content)
 
-    except OSError as error:
-        print(f"Failed to open backup file: {error}")
-        return
-
-    if result.returncode == 0:
+    if success:
         print("Rules restored successfully.")
-
-        write_audit_log(
-            f"RESTORE file={selected_backup.name}"
-        )
-
-  #      list_rules()
+        write_audit_log(f"RESTORE file={selected_backup.name}")
     else:
         print("Failed to restore rules.")
-
-        if result.stderr:
-            print(result.stderr)
+        print(output)
+        write_audit_log(f"FAILED RESTORE file={selected_backup.name}")
