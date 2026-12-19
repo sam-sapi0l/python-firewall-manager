@@ -1,11 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-19
+
+### Added and changed
 
 - IPv6 rules, through `ip6tables`. Option 8 of the menu switches between IPv4 and
   IPv6. Each one has its own backups, and the log marks IPv6 operations.
 - A backup made for one IP version is refused by the other, even if renamed.
-- Fixed rule numbers when a comment contains a Unicode line separator. The tool
+
+### Fixed
+
+- Rule numbers when a comment contains a Unicode line separator. The tool
   counted a rule that did not exist, so it could show and change the wrong one.
 - Updating and deleting stop if a rule contains a line break or a stray
   quote, because its rules cannot be counted safely.
