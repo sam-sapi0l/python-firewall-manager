@@ -12,8 +12,8 @@
 
 - Rule numbers when a comment contains a Unicode line separator. The tool
   counted a rule that did not exist, so it could show and change the wrong one.
-- Updating and deleting stop if a rule contains a line break or a stray
-  quote, because its rules cannot be counted safely.
+- No change, backup or restore is done if a rule in any table contains a line
+  break or a stray quote, because the rules cannot be read safely.
 - A backup file appears in the list only after it is completely written.
 
 ## 0.3.0 - 2026-12-19
