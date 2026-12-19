@@ -1,0 +1,11 @@
+#!/usr/bin/python3 -IBS
+# -I ignores the environment and the current folder, -S local packages. The helper
+# runs as root, so it loads code only from Python itself and from the folder below.
+# -B writes no compiled files there.
+import sys
+
+sys.path.insert(0, "/usr/lib/firewall-manager")
+
+from firewall_manager.helper import main
+
+sys.exit(main(sys.argv[1:]))

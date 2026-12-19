@@ -82,8 +82,8 @@ jobs:
           printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d
           sudo chmod 755 /usr/sbin/policy-rc.d
           sudo apt-get update -q
-          sudo apt-get install -q -y --no-install-recommends ufw fail2ban
-          dpkg-query -W iptables ufw fail2ban
+          sudo apt-get install -q -y --no-install-recommends ufw fail2ban polkitd pkexec
+          dpkg-query -W iptables ufw fail2ban polkitd pkexec
           ! systemctl is-active fail2ban
       - name: Save the host settings
         shell: bash
@@ -98,6 +98,12 @@ jobs:
           grep -q '\[legacy\]' report.xml
           grep -q test_real_ufw report.xml
           grep -q test_real_fail2ban report.xml
+      - name: Install the helper
+        run: sudo sh data/install-helper.sh
+      - name: Ask the installed helper through pkexec, as a normal user
+        run: |
+          python -m pytest tests/integration/installed --junitxml=installed.xml
+          python .github/scripts/check_tests.py report installed.xml
       - name: The host rules and settings did not change
         if: always()
         shell: bash # stops if any command in a pipe fails

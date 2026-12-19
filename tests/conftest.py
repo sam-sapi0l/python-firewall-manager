@@ -2,8 +2,10 @@
 
 HOST_FIREWALL_GUARD: tests never reach the host firewall. In-process tests
 cannot start any process. Integration tests run a copy of the CLI whose PATH
-holds only fake iptables binaries. The exception is tests/integration/real, which
-uses real iptables and refuses to run outside a new, empty network namespace.
+holds only fake iptables binaries. There are two exceptions, both only for CI:
+tests/integration/real uses real iptables and refuses to run outside a new, empty
+network namespace. tests/integration/installed only reads the firewall, through
+the installed helper, and refuses to run outside GitHub Actions.
 """
 
 import json
@@ -280,3 +282,22 @@ def programs(monkeypatch, tmp_path):
     monkeypatch.setattr(ufw, "SETTINGS", state.settings)
     monkeypatch.setattr(ufw, "IPV6_SUPPORT", tmp_path)
     return state
+
+
+@pytest.fixture
+def run_script():
+    """Run a shell script of the project that only writes to the folder it is given."""
+
+    def run(script, *arguments):
+        process = REAL_POPEN(
+            ["/bin/sh", str(script), *map(str, arguments)],
+            cwd=ROOT,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        output, _ = process.communicate(timeout=30)
+        assert process.returncode == 0, output
+
+    return run
