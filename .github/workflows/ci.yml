@@ -99,7 +99,10 @@ jobs:
           grep -q test_real_ufw report.xml
           grep -q test_real_fail2ban report.xml
       - name: Install the helper
-        run: sudo sh data/install-helper.sh
+        run: |
+          # GitHub leaves these folders open to all. In Ubuntu, only root can change them.
+          sudo chmod 755 /usr/share /usr/share/polkit-1 /usr/share/polkit-1/actions
+          sudo sh data/install-helper.sh
       - name: Ask the installed helper through pkexec, as a normal user
         run: |
           python -m pytest tests/integration/installed -p no:cacheprovider --junitxml=installed.xml

@@ -93,10 +93,8 @@ def test_only_root_can_change_what_root_runs():
     parts = [Path(client.HELPER), LIBRARY, *LIBRARY.rglob("*")]
     parts += list(Path("/usr/share/polkit-1/actions").glob("*firewall-manager*"))
     assert len(parts) == 12
-    # Whoever can change a folder can replace what is in it. The only exception is
-    # /usr/share, which GitHub leaves open to all in its machines.
+    # Whoever can change a folder can replace what is in it.
     above = {parent for part in parts for parent in part.parents}
-    above.remove(Path("/usr/share"))
     for path in {*parts, *above}:
         info = path.lstat()
         assert info.st_uid == 0, path
