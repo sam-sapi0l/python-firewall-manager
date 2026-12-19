@@ -18,7 +18,9 @@ def test_unknown_option_returns_to_the_menu(cli):
 
 
 def test_option_1_lists_rules(cli):
-    assert cli("1", "0").calls == [["iptables", "-L", "-n", "-v", "--line-numbers"]]
+    assert cli("1", "0").calls == [
+        ["iptables", "-w", "5", "-L", "-n", "-v", "--line-numbers"]
+    ]
 
 
 def test_option_2_lists_chains(cli):
@@ -29,6 +31,8 @@ def test_option_3_creates_a_rule(cli):
     result = cli("3", "1", "tcp", "443", "ACCEPT", "y", "0")
     assert result.calls[-1] == [
         "iptables",
+        "-w",
+        "5",
         "-A",
         "INPUT",
         "-p",
@@ -44,6 +48,8 @@ def test_option_4_updates_a_rule(cli):
     result = cli("4", "1", "2", "udp", "53", "DROP", "y", "0")
     assert [
         "iptables",
+        "-w",
+        "5",
         "-R",
         "INPUT",
         "2",
@@ -57,7 +63,9 @@ def test_option_4_updates_a_rule(cli):
 
 
 def test_option_5_deletes_a_rule(cli):
-    assert ["iptables", "-D", "FORWARD", "1"] in cli("5", "2", "1", "y", "0").calls
+    assert ["iptables", "-w", "5", "-D", "FORWARD", "1"] in cli(
+        "5", "2", "1", "y", "0"
+    ).calls
 
 
 def test_backup_then_restore_returns_the_same_rules(cli):

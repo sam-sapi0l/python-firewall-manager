@@ -1,19 +1,20 @@
 from datetime import datetime
 from pathlib import Path
 
+from firewall_manager.files import append_private_line, ensure_private_dir
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 LOG_DIR = BASE_DIR / "logs"
 
 
 def write_audit_log(message):
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    # One entry per line: a file name with a line break must not add entries.
+    message = "".join(char if char.isprintable() else "?" for char in message)
+
     try:
-        LOG_DIR.mkdir(exist_ok=True)
-
-        log_file = LOG_DIR / "iptables_manager.log"
-        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-        with open(log_file, "a") as file:
-            file.write(f"{timestamp} {message}\n")
-
+        ensure_private_dir(LOG_DIR)
+        append_private_line(LOG_DIR / "iptables_manager.log", f"{timestamp} {message}")
     except OSError as error:
-        print(f"Warning: failed to write audit log: {error}")
+        print(f"Warning: this operation was not logged: {error}")

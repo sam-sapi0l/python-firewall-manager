@@ -44,6 +44,22 @@ elif "-L" in args:
     sys.stdout.write(os.environ["FAKE_CHAINS"])
 """
 
+# Runs an entry point as the given user id. Ctrl-C is simulated at the first prompt.
+LAUNCHER = """
+import builtins, os, runpy, sys
+uid, interrupt, *entry = sys.argv[1:]
+sys.path.insert(0, os.getcwd())
+os.geteuid = lambda: int(uid)
+if interrupt == "True":
+    def ctrl_c(prompt=""):
+        raise KeyboardInterrupt
+    builtins.input = ctrl_c
+if entry[0] == "-m":
+    runpy.run_module(entry[1], run_name="__main__")
+else:
+    runpy.run_path(entry[0], run_name="__main__")
+"""
+
 
 @pytest.fixture(autouse=True)
 def host_firewall_guard(monkeypatch):
@@ -67,6 +83,8 @@ def firewall(monkeypatch, tmp_path):
     state = SimpleNamespace(
         calls=[],
         stdin=[],
+        timeouts=[],
+        after=lambda command: None,
         fail="\0",
         chains=CHAINS,
         saved=SAVED,
@@ -78,9 +96,14 @@ def firewall(monkeypatch, tmp_path):
         assert isinstance(command, list), "commands must be argument lists"
         assert not kwargs.get("shell"), "commands must not go through a shell"
         state.calls.append(command)
+        state.timeouts.append(kwargs.get("timeout"))
         if kwargs.get("stdin"):
             state.stdin.append(kwargs["stdin"].read())
-        if " ".join(command).startswith(state.fail):
+        if kwargs.get("input") is not None:
+            state.stdin.append(kwargs["input"])
+        failed = " ".join(command).startswith(state.fail)
+        state.after(command)
+        if failed:
             return subprocess.CompletedProcess(command, 1, "", "simulated failure")
         output = ""
         if command == ["iptables-save"]:
@@ -97,7 +120,7 @@ def firewall(monkeypatch, tmp_path):
     state.changes = lambda: [
         c
         for c in state.calls
-        if c[0] == "iptables-restore" or {"-A", "-R", "-D"} & set(c)
+        if c == ["iptables-restore"] or {"-A", "-R", "-D"} & set(c)
     ]
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(backup, "BACKUP_DIR", state.backups)
@@ -126,10 +149,12 @@ def cli(tmp_path):
         binary.chmod(0o755)
     log = tmp_path / "calls.jsonl"
 
-    def run(*answers, fail="\1", entry=("firewall-manager.py",)):
+    def run(
+        *answers, fail="\1", entry=("firewall-manager.py",), uid=0, interrupt=False
+    ):
         log.write_text("")
         process = REAL_POPEN(
-            [sys.executable, "-B", *entry],
+            [sys.executable, "-B", "-c", LAUNCHER, str(uid), str(interrupt), *entry],
             cwd=app,
             env={
                 "PATH": str(path),

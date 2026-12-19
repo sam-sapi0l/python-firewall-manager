@@ -1,11 +1,12 @@
 from firewall_manager.audit import write_audit_log
 from firewall_manager.backup import backup_rules
-from firewall_manager.commands import run_command
+from firewall_manager.commands import IPTABLES, run_command
+from firewall_manager.prompt import read_number
 
 
 def get_available_chains():
     success, output = run_command([
-        "iptables",
+        *IPTABLES,
         "-L",
         "-n"
     ])
@@ -39,7 +40,7 @@ def get_chain():
         print(f"{index} - {chain_name}")
 
     try:
-        choice = int(input("Select chain: "))
+        choice = read_number("Select chain: ")
     except ValueError:
         print("Selection must be an integer.")
         return None
@@ -65,7 +66,7 @@ def list_chains():
 
 def list_rules(chain=None):
     command = [
-        "iptables",
+        *IPTABLES,
         "-L"
     ]
 
@@ -106,7 +107,7 @@ def create_rule():
         return
 
     try:
-        port = int(input("Port: "))
+        port = read_number("Port: ")
 
     except ValueError:
         print("Port must be an integer.")
@@ -124,7 +125,7 @@ def create_rule():
 
 
     command =[
-        "iptables",
+        *IPTABLES,
         "-A",
         chain,
         "-p",
@@ -148,19 +149,19 @@ def create_rule():
         print("Rule creation aborted because backup failed.")
         return
 
+    entry = f"CREATE chain={chain} protocol={protocol} port={port} action={action}"
     success, output = run_command(command)
 
     if success:
         print("Rule created successfully.")
 
-        write_audit_log(
-            f"CREATE chain={chain} protocol={protocol} port={port} action={action}"
-)
+        write_audit_log(entry)
 
         if output:
             print(output)
     else:
         print("Failed to create rule.")
+        write_audit_log(f"FAILED {entry}")
 
         if output:
             print(output)
@@ -173,7 +174,7 @@ def update_rule():
         return
 
     try:
-        rule_number = int(input("Rule number: "))
+        rule_number = read_number("Rule number: ")
     except ValueError:
         print("Rule number must be an integer.")
         return
@@ -189,7 +190,7 @@ def update_rule():
         return
 
     try:
-        port = int(input("Port: "))
+        port = read_number("Port: ")
     except ValueError:
         print("Port must be an integer.")
         return
@@ -205,7 +206,7 @@ def update_rule():
         return
 
     command = [
-        "iptables",
+        *IPTABLES,
         "-R",
         chain,
         str(rule_number),
@@ -230,16 +231,16 @@ def update_rule():
         print("Rule update aborted because backup failed.")
         return
 
+    entry = f"UPDATE chain={chain} rule_number={rule_number} protocol={protocol} port={port} action={action}"
     success, output = run_command(command)
 
     if success:
         print("Rule updated successfully.")
-        write_audit_log(
-            f"UPDATE chain={chain} rule_number={rule_number} protocol={protocol} port={port} action={action}"
-        )
+        write_audit_log(entry)
         list_rules(chain)
     else:
         print("Failed to update rule.")
+        write_audit_log(f"FAILED {entry}")
 
         if output:
             print(output)
@@ -253,7 +254,7 @@ def delete_rule():
         return
 
     try:
-        rule_number = int(input("Rule number: "))
+        rule_number = read_number("Rule number: ")
     except ValueError:
         print("Rule number must be an integer.")
         return
@@ -263,7 +264,7 @@ def delete_rule():
         return
 
     command = [
-        "iptables",
+        *IPTABLES,
         "-D",
         chain,
         str(rule_number)
@@ -282,18 +283,18 @@ def delete_rule():
         print("Rule deletion aborted because backup failed.")
         return
     
+    entry = f"DELETE chain={chain} rule_number={rule_number}"
     success, output = run_command(command)
 
 
     if success:
         print("Rule deleted successfully.")
 
-        write_audit_log(
-           f"DELETE chain={chain} rule_number={rule_number}"
-        )
+        write_audit_log(entry)
 
         list_rules(chain)
 
     else:
         print("Failed to delete rule.")
+        write_audit_log(f"FAILED {entry}")
         print(output)

@@ -2,6 +2,7 @@ from firewall_manager.backup import (
     backup_rules,
     restore_rules,
 )
+from firewall_manager.commands import check_root
 from firewall_manager.rules import (
     create_rule,
     delete_rule,
@@ -44,3 +45,19 @@ def menu_options():
             break
         else:
             print("Invalid option.")
+
+
+def main():
+    """Run the menu and return the process exit code."""
+    if not check_root():
+        return 1
+
+    try:
+        menu_options()
+    except EOFError:
+        print("\nEnd of input. Exiting...")
+    except KeyboardInterrupt:
+        print("\nInterrupted. If a change was running, list the rules to check it.")
+        return 130
+
+    return 0

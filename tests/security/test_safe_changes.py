@@ -34,7 +34,7 @@ def test_change_is_aborted_when_the_backup_fails(firewall, action, answers, flag
 def test_backup_runs_before_the_change(firewall, action, answers, flag):
     firewall.answer(*answers, "y")
     action()
-    commands_run = [c[0] if c[0] == "iptables-save" else c[1] for c in firewall.calls]
+    commands_run = [c[0] if c[0] == "iptables-save" else c[3] for c in firewall.calls]
     assert commands_run.index("iptables-save") < commands_run.index(flag)
 
 
@@ -47,11 +47,12 @@ def test_command_shown_is_the_command_run(firewall, capsys, action, answers, fla
 
 @pytest.mark.parametrize(("action", "answers", "flag"), ACTIONS)
 def test_failed_change_is_not_logged_as_done(firewall, action, answers, flag):
-    firewall.fail = f"iptables {flag}"
+    firewall.fail = f"iptables -w 5 {flag}"
     firewall.answer(*answers, "y")
     action()
-    [entry] = firewall.log.read_text().splitlines()
-    assert " BACKUP file=" in entry
+    saved, failed = firewall.log.read_text().splitlines()
+    assert " BACKUP file=" in saved
+    assert " FAILED " in failed
 
 
 def test_successful_change_is_logged_with_its_details(firewall):

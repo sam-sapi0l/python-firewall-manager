@@ -13,8 +13,9 @@ is a learning project and has not been validated for production.
 - Adds, replaces and deletes rules by chain, protocol (TCP or UDP), destination
   port and action (ACCEPT or DROP)
 - Backs up with `iptables-save` before every change, or on demand
-- Restores a backup you choose from a list
-- Logs successful changes and backups to `logs/iptables_manager.log`
+- Restores a backup you choose from a list, after testing it with
+  `iptables-restore --test`
+- Logs changes, backups and failures to `logs/iptables_manager.log`
 
 ## Usage
 
@@ -38,6 +39,8 @@ sudo python3 firewall-manager.py
 0 - Exit
 ```
 
+Backups and logs are stored in the project folder and only root can read them.
+
 Try it in a VM first. A wrong rule can lock you out of a remote machine.
 
 ## Limitations
@@ -47,7 +50,6 @@ Try it in a VM first. A wrong rule can lock you out of a remote machine.
 - Updating replaces the whole rule, including any match the tool cannot set
 - Cannot create or remove chains
 - Changes do not persist across reboots
-- Backup files are not checked before they are restored
 
 ## License
 

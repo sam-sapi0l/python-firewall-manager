@@ -4,12 +4,12 @@
 def test_shell_metacharacters_are_never_executed(cli):
     result = cli("3", "1", "tcp; touch pwned", "0")
     assert not (result.app / "pwned").exists()
-    assert result.calls == [["iptables", "-L", "-n"]]
+    assert result.calls == [["iptables", "-w", "5", "-L", "-n"]]
 
 
 def test_declined_change_leaves_no_trace(cli):
     result = cli("3", "1", "tcp", "443", "ACCEPT", "n", "0")
-    assert result.calls == [["iptables", "-L", "-n"]]
+    assert result.calls == [["iptables", "-w", "5", "-L", "-n"]]
     assert not (result.app / "backups").exists()
     assert not (result.app / "logs").exists()
 

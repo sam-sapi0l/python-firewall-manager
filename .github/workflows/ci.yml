@@ -94,4 +94,8 @@ jobs:
           python -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install dist/*.whl
           cd "$RUNNER_TEMP"
-          echo 0 | venv/bin/python -m firewall_manager | grep -F "Exiting..."
+          echo 0 | sudo venv/bin/python -m firewall_manager | grep -F "Exiting..."
+          if venv/bin/python -m firewall_manager; then
+            echo "The tool must refuse to run without root"
+            exit 1
+          fi
