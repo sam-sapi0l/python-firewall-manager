@@ -62,7 +62,14 @@ def test_restore_brings_back_rules_chains_and_policies(machine):
     assert machine.iptables("-S") == before
 
 
-def test_invalid_backup_changes_nothing(machine):
+def test_backup_with_a_syntax_error_is_refused_by_the_test_step(machine):
+    (machine.app / "backups").mkdir()
+    (machine.app / "backups" / "a.rules").write_text("*filter\nnot a rule\nCOMMIT\n")
+    assert "not a valid backup" in machine.cli("7", "1", "y")
+
+
+def test_backup_with_a_missing_chain_changes_nothing(machine):
+    """The nft variant accepts this in --test and only refuses it when applying."""
     machine.iptables("-A", "INPUT", "-p", "tcp", "--dport", "22", "-j", "ACCEPT")
     before = machine.iptables("-S")
     (machine.app / "backups").mkdir()
@@ -70,7 +77,7 @@ def test_invalid_backup_changes_nothing(machine):
         "*filter\n-A INPUT -j NOWHERE\nCOMMIT\n"
     )
     output = machine.cli("7", "1", "y")
-    assert "not a valid backup" in output
+    assert "Rules restored successfully." not in output
     assert machine.iptables("-S") == before
 
 
@@ -87,9 +94,10 @@ def test_first_change_on_an_empty_firewall_has_a_usable_backup(machine):
     assert content.rstrip().splitlines()[-1].startswith(("COMMIT", "# Completed"))
 
 
-def test_very_first_backup_contains_the_filter_table(machine):
-    """Uses a new namespace: the other tests already made iptables create its tables."""
-    output = machine.fresh_cli("3", INPUT, "tcp", "22", "DROP", "y")
-    assert "Rule created successfully." in output
-    [backup] = (machine.app / "backups").iterdir()
-    assert "*filter" in backup.read_text()
+def test_very_first_change_can_be_undone(machine):
+    """In a new namespace, where iptables has not created its tables yet."""
+    create = ("3", INPUT, "tcp", "22", "DROP", "y")
+    output = machine.fresh_cli(*create, "1", "7", "1", "y", "1")
+    changed, restored = output.split("Rules restored successfully.")
+    assert "dpt:22" in changed
+    assert "dpt:22" not in restored

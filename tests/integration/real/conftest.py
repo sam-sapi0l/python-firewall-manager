@@ -1,6 +1,6 @@
 """Runs the CLI against real iptables, only inside a separate network namespace.
 
-Not part of the default run. CI starts it with: sudo unshare --net ... pytest tests/real
+Not part of the default run. CI starts it with: sudo unshare --net ... pytest tests/integration/real
 """
 
 import os
@@ -12,14 +12,16 @@ from types import SimpleNamespace
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent.parent
+ROOT = Path(__file__).resolve().parents[3]
 REAL_POPEN = subprocess.Popen
 
 
 def pytest_configure():
     """Stop before any test unless this is root in its own network namespace."""
     if os.geteuid() != 0:
-        pytest.exit("tests/real needs root inside a network namespace", returncode=2)
+        pytest.exit(
+            "tests/integration/real needs root inside a network namespace", returncode=2
+        )
     if os.readlink("/proc/self/ns/net") == os.readlink("/proc/1/ns/net"):
         pytest.exit("refusing to run in the host network namespace", returncode=2)
 
@@ -54,7 +56,8 @@ def machine(request, tmp_path):
     def iptables(*arguments):
         code, output = execute(["iptables", *arguments])
         assert code == 0, output
-        return output.splitlines()
+        # Lines starting with "#" are notices, such as "legacy tables present".
+        return [line for line in output.splitlines() if not line.startswith("#")]
 
     def cli(*answers, prefix=()):
         code, output = execute(

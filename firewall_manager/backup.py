@@ -3,12 +3,42 @@ from itertools import count
 from pathlib import Path
 
 from firewall_manager.audit import write_audit_log
-from firewall_manager.commands import run_command
+from firewall_manager.commands import IPTABLES, run_command
 from firewall_manager.files import create_private_file, ensure_private_dir
 from firewall_manager.prompt import read_number
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 BACKUP_DIR = BASE_DIR / "backups"
+
+
+UNUSED_POLICIES = ["-P INPUT ACCEPT", "-P FORWARD ACCEPT", "-P OUTPUT ACCEPT"]
+UNUSED_FILTER_TABLE = """*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+:OUTPUT ACCEPT [0:0]
+COMMIT
+"""
+
+
+def complete_rules(content):
+    """Return rules that can undo a change to the filter table, or None."""
+    lines = content.splitlines()
+
+    # Every table starts with "*name" and ends with "COMMIT".
+    if sum(line.startswith("*") for line in lines) != lines.count("COMMIT"):
+        return None
+
+    if "*filter" in lines:
+        return content
+
+    # The nft variant prints nothing for a table that was never used. Restoring
+    # that would undo nothing, so write the empty table, if it really is empty.
+    success, output = run_command([*IPTABLES, "-S"])
+
+    if success and output.splitlines() == UNUSED_POLICIES:
+        return content + UNUSED_FILTER_TABLE
+
+    return None
 
 
 def save_backup(content):
@@ -37,8 +67,15 @@ def backup_rules():
         write_audit_log("FAILED BACKUP")
         return False
 
+    content = complete_rules(output)
+
+    if content is None:
+        print("Failed to backup rules: the output of iptables-save is incomplete.")
+        write_audit_log("FAILED BACKUP")
+        return False
+
     try:
-        filename = save_backup(output)
+        filename = save_backup(content)
     except OSError as error:
         print(f"Failed to write backup file: {error}")
         write_audit_log("FAILED BACKUP")

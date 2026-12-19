@@ -89,6 +89,7 @@ def firewall(monkeypatch, tmp_path):
         fail="\0",
         chains=CHAINS,
         saved=SAVED,
+        policies="-P INPUT ACCEPT\n-P FORWARD ACCEPT\n-P OUTPUT ACCEPT\n",
         backups=tmp_path / "backups",
         log=tmp_path / "logs" / "iptables_manager.log",
     )
@@ -111,6 +112,8 @@ def firewall(monkeypatch, tmp_path):
             output = state.saved
         elif "-L" in command:
             output = state.chains
+        elif "-S" in command:
+            output = state.policies
         return subprocess.CompletedProcess(command, 0, output, "")
 
     def answer(*answers):

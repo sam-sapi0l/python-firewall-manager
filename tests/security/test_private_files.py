@@ -20,11 +20,12 @@ def mode(path):
 
 
 def test_backups_in_the_same_second_are_all_kept(firewall):
-    for content in ("first", "second", "third"):
+    contents = [f"*filter\n# {n}\nCOMMIT\n" for n in ("first", "second", "third")]
+    for content in contents:
         firewall.saved = content
         assert backup.backup_rules() is True
     saved = sorted(firewall.backups.iterdir())
-    assert [p.read_text() for p in saved] == ["first", "second", "third"]
+    assert [p.read_text() for p in saved] == contents
 
 
 def test_backup_file_is_private(firewall):

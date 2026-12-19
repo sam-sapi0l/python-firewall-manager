@@ -72,10 +72,10 @@ jobs:
       - run: python -m pip install -e ".[test]"
       - name: The tests refuse to run on the host network
         run: |
-          if sudo "$(which python)" -m pytest tests/real; then exit 1; fi
+          if sudo "$(which python)" -m pytest tests/integration/real; then exit 1; fi
           sudo iptables-save | tee before.txt
       - name: Run in an isolated network
-        run: sudo unshare --net "$(which python)" -m pytest tests/real --junitxml=report.xml
+        run: sudo unshare --net "$(which python)" -m pytest tests/integration/real --junitxml=report.xml
       - name: No test was skipped and the host rules did not change
         run: |
           python .github/scripts/check_tests.py report report.xml

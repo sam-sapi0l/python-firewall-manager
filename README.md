@@ -61,8 +61,7 @@ Try it in a VM first. A wrong rule can lock you out of a remote machine.
 Planned, not available yet:
 
 1. IPv6
-2. Test against real `iptables` in an isolated network
-3. A desktop app for Ubuntu that brings routine tasks into one window: see the
+2. A desktop app for Ubuntu that brings routine tasks into one window: see the
    current rules, open or block a port, back up and restore. The window itself
    will not run as root.
 
