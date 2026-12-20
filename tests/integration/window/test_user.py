@@ -160,14 +160,16 @@ def test_use_with_the_keyboard_only(opened):
 @pytest.mark.parametrize("keys", [("F5",), ("Control_L", "r")])
 def test_refresh_keys(opened, keys):
     opened.press(*keys)
-    opened.sees("Firewall is on")
+    assert opened.sees("Firewall is on")
 
 
 def test_rows_are_read_in_full(opened):
     """The state is in the name of the row, because only the name is always read."""
     opened.press("Return")
-    opened.sees("Firewall is on, On, UFW, for IPv4 and IPv6")
-    opened.sees("Incoming, Blocked, Connections to this computer")
+    opened.sees("Firewall is on")
+    names = opened.names()
+    assert "Firewall is on, On, UFW, for IPv4 and IPv6" in names
+    assert "Incoming, Blocked, Connections to this computer" in names
 
 
 def test_tab_reaches_everything(opened):
@@ -210,6 +212,7 @@ def test_failure_is_announced_and_can_be_tried_again(opened):
     opened.answer()
     opened.press("Return")
     opened.sees("Firewall is on")
+    assert "The state could not be read" not in opened.names()
 
 
 def test_works_without_an_accessibility_service(user):
