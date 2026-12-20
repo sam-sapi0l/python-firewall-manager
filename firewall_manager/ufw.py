@@ -123,11 +123,23 @@ def read_rules(version):
     if "### RULES ###" not in lines or lines[-1] != "COMMIT":
         raise StatusError(f"{path} is incomplete.")
 
-    return [
-        parse_rule(line.removeprefix(RULE_MARK), version)
-        for line in lines
-        if line.startswith(RULE_MARK)
-    ]
+    rules = []
+    described = False
+
+    for line in lines:
+        if line == "### END RULES ###":
+            break
+
+        if line.startswith(RULE_MARK):
+            rules.append(parse_rule(line.removeprefix(RULE_MARK), version))
+            described = True
+        elif not line:
+            described = False
+        elif line.startswith("-") and not described:
+            # UFW would apply it, so a list without it would be wrong.
+            raise StatusError(f"A rule in {path} was not recognized: {line}")
+
+    return rules
 
 
 def parse_rule(text, version):

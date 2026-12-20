@@ -5,7 +5,7 @@ import subprocess
 import pytest
 
 from firewall_manager.programs import NotInstalled, StatusError
-from firewall_manager.ufw import parse_rule, read_ufw
+from firewall_manager.ufw import parse_rule, read_rules, read_ufw
 
 ANY = "0.0.0.0/0"
 RULE = f"allow tcp 22 {ANY} any {ANY} in"
@@ -214,3 +214,20 @@ def test_only_reading_commands_run_in_a_fixed_environment(programs, monkeypatch)
         "LC_ALL": "C.UTF-8",
     }
     assert kwargs["timeout"]
+
+
+@pytest.mark.parametrize("place", ["", f"### tuple ### {RULE}\n-A x -j ACCEPT\n\n"])
+def test_rule_without_its_description_is_not_ignored(programs, place):
+    """It would be applied, so a list without it would be wrong."""
+    text = f"*filter\n### RULES ###\n\n{place}-A ufw-user-input -j ACCEPT\n"
+    programs.rules[4].write_text(f"{text}\n### END RULES ###\nCOMMIT\n")
+    with pytest.raises(StatusError, match="not recognized"):
+        read_rules(4)
+
+
+def test_lines_that_ufw_adds_after_the_rules_are_expected(programs):
+    programs.rules[4].write_text(
+        f"*filter\n### RULES ###\n\n### tuple ### {RULE}\n-A a -j ACCEPT\n-A a -j DROP\n"
+        "\n### END RULES ###\n\n### LOGGING ###\n-A ufw-logging-deny -j LOG\nCOMMIT\n"
+    )
+    assert len(read_rules(4)) == 1
