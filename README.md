@@ -57,11 +57,12 @@ Try it in a VM first. A wrong rule can lock you out of a remote machine.
 
 ## Desktop app (preview)
 
-A window for Ubuntu that shows the state of UFW and fail2ban: if the firewall is
-on, the rules, and the banned addresses. It is read-only for now.
+A window that shows the state of UFW and fail2ban: if UFW is on, its rules, and the
+banned addresses. It is read-only for now. It needs GTK 4.14 and libadwaita 1.4 or
+newer, as in Ubuntu 24.04.
 
 ```bash
-sudo apt install python3-gi gir1.2-adw-1
+sudo apt install python3-gi gir1.2-adw-1 pkexec
 sudo sh data/install-helper.sh
 python3 -m firewall_manager.window
 ```
@@ -70,8 +71,8 @@ The window does not run as root. It asks for an administrator password to read t
 state through a small helper, installed by the second command. `Alt+1` to `Alt+3`
 change the screen and `F5` reads the state again.
 
-It shows the rules you added to UFW. It does not show the ones UFW brings by
-itself, such as the one that allows ping, or the rules of other firewalls.
+It shows the rules saved in UFW. It does not show the ones UFW brings by itself,
+such as the one that allows ping, or the rules of other firewalls.
 
 ## Limitations
 

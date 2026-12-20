@@ -22,7 +22,7 @@ def test_button_asks_and_shows_the_state(app):
     app.settle()
     assert "Reading the firewall state…" in app.texts()
     app.answer()
-    assert {"Firewall is on", "On", "Incoming", "Blocked"} <= set(app.texts())
+    assert {"UFW is on", "On", "Incoming", "Blocked"} <= set(app.texts())
 
 
 def test_every_screen(app):
@@ -32,7 +32,7 @@ def test_every_screen(app):
     show(app, 2)
     assert {"sshd", "203.0.113.5", "IPv4"} <= set(app.texts())
     show(app, 0)
-    assert "Firewall is on" in app.texts()
+    assert "UFW is on" in app.texts()
 
 
 def test_only_one_request_at_a_time(app):
@@ -48,7 +48,7 @@ def test_old_state_disappears_while_reading(app):
     app.read()
     app.window.activate_action("win.refresh")
     app.settle()
-    assert "Firewall is on" not in app.texts()
+    assert "UFW is on" not in app.texts()
     show(app, 1)
     assert "Allowed" not in app.texts()
 
@@ -69,10 +69,10 @@ def test_failure_replaces_the_old_state(app, code, errors, expected):
     texts = app.texts()
     assert "The state could not be read" in texts
     assert any(expected in text for text in texts)
-    assert "Firewall is on" not in texts
+    assert "UFW is on" not in texts
     assert app.window.get_focus().get_label() == "Try again"
     app.read()
-    assert "Firewall is on" in app.texts()
+    assert "UFW is on" in app.texts()
 
 
 def test_screen_stays_the_same_after_refresh(app):
@@ -122,7 +122,7 @@ def test_text_from_the_system_is_not_markup(app):
     )
     assert any(evil in text for text in app.texts())
     show(app, 1)
-    assert any(f"Comment: {evil}" in text for text in app.texts())
+    assert any(f"Comment: “{evil}”" in text for text in app.texts())
     show(app, 2)
     assert app.texts().count(evil) == 2
     app.read(bans={"error": "StatusError", "message": evil})
@@ -184,3 +184,22 @@ def test_real_process(app, monkeypatch, script, expected):
     app.window.activate_action("win.refresh")
     app.settle(1)
     assert any(expected in text for text in app.texts()), app.texts()
+
+
+def test_time_of_the_reading_is_shown_with_the_state(app, monkeypatch):
+    """The state can change after it is read, so each screen says when that was."""
+    assert not any("Read at" in text for text in app.texts())
+    monkeypatch.setattr(module.time, "strftime", lambda _: "12:34:56")
+    app.read()
+    for number in range(3):
+        show(app, number)
+        assert "Read at 12:34:56" in app.texts()
+    app.window.activate_action("win.refresh")
+    app.settle()
+    assert "Read at 12:34:56" not in app.texts()
+
+
+def test_no_accessibility_context(app, monkeypatch):
+    monkeypatch.setattr(module.Window, "get_at_context", lambda self: None)
+    app.read()
+    assert "UFW is on" in app.texts()

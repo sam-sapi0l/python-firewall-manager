@@ -4,8 +4,6 @@ import json
 import os
 from pathlib import Path
 
-from firewall_manager import client, view
-
 SCRIPT = Path(__file__).with_name("real_window.py")
 DESKTOP = Path(__file__).parent.parent / "window" / "desktop.sh"
 ROOT = Path(__file__).resolve().parents[3]
@@ -20,25 +18,27 @@ def open_window(run):
     return json.loads(output.splitlines()[-1])
 
 
-def test_window_shows_what_the_helper_answers(run, allowed):
-    system = client.parse_answer(*run(*client.COMMAND))
-    shown = open_window(run)
-    for texts, show in zip(
-        shown, (view.overview, view.ports, view.banned), strict=True
-    ):
-        screen = show(system)
-        expected = [row for group in screen.groups for row in group.rows]
-        assert expected or screen.empty
-        for row in expected:
-            assert {row.title, row.subtitle, row.label} <= {*texts, ""}
-        for notice in screen.notices:
-            assert f"{notice.title}. {notice.text}" in texts
-        if screen.empty:
-            assert {screen.empty.title, screen.empty.text} <= set(texts)
-    assert "Firewall is off" in shown[0]
+def test_window_shows_the_machine(run, allowed):
+    """GitHub has UFW off and fail2ban stopped, as another test checks with the programs."""
+    overview, ports, banned = open_window(run)
+    start = overview.index("UFW is off")
+    assert overview[start : start + 3] == [
+        "UFW is off",
+        "Its saved rules are not applied",
+        "Off",
+    ]
+    start = overview.index("fail2ban")
+    command = "Start it with: sudo systemctl start fail2ban"
+    assert overview[start : start + 3] == [
+        "fail2ban",
+        f"fail2ban is not running. {command}",
+        "Stopped",
+    ]
+    assert {"No rules", "UFW is off."} <= set(ports)
+    assert {"fail2ban is not running", "Copy command"} <= set(banned)
 
 
 def test_window_without_permission(run):
     for texts in open_window(run):
         assert "The state could not be read" in texts
-        assert not any("Firewall is" in text for text in texts)
+        assert not any("UFW is" in text for text in texts)

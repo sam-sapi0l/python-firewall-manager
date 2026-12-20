@@ -57,9 +57,9 @@ def test_ufw_failure_does_not_hide_another_firewall(show):
 
 
 def test_comment_cannot_pass_as_information_of_the_app():
-    rule = Rule(4, "allow", "in", port="22", comment="x · IPv6 only")
+    rule = Rule(4, "allow", "in", port="22", comment="x” · IPv6 only")
     (row,) = ports(System(Status(True, True, (rule,)), {}, ())).groups[0].rows
-    assert row.subtitle == "From anywhere · IPv4 only · Comment: x · IPv6 only"
+    assert row.subtitle == 'From anywhere · IPv4 only · Comment: “x" · IPv6 only”'
 
 
 def test_what_does_not_fit_is_counted():
@@ -69,7 +69,7 @@ def test_what_does_not_fit_is_counted():
     assert group.rows[-1].title == "5 more are not shown"
     assert [row.title for row in other.rows] == ["x"]
     text = overview(System(GOOD, {"a": addresses}, ())).groups[0].rows[1].subtitle
-    assert text.startswith("505 banned")
+    assert text.startswith("505 bans")
 
 
 def test_rules_that_do_not_fit_are_counted():

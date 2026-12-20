@@ -4,7 +4,30 @@ Start it with: python3 -m firewall_manager.window
 """
 
 import os
+import platform
 import sys
+import time
+
+INSTALL = {
+    "debian": "sudo apt install python3-gi gir1.2-adw-1 pkexec",
+    "fedora": "sudo dnf install python3-gobject libadwaita polkit",
+    "arch": "sudo pacman -S python-gobject libadwaita polkit",
+}
+
+
+def how_to_install():
+    """The command for this distribution, or for the one it is based on."""
+    try:
+        system = platform.freedesktop_os_release()
+    except OSError:
+        system = {}
+
+    for name in [system.get("ID", ""), *system.get("ID_LIKE", "").split()]:
+        if name in INSTALL:
+            return f"Install them with: {INSTALL[name]}"
+
+    return "Install them, and PyGObject, with the package manager of your system."
+
 
 try:
     import gi
@@ -12,12 +35,15 @@ try:
     gi.require_version("Adw", "1")
     gi.require_version("Gtk", "4.0")
 except (ImportError, ValueError):
-    sys.exit(
-        "The desktop app needs GTK 4 and libadwaita. Install them with: "
-        "sudo apt install python3-gi gir1.2-adw-1"
-    )
+    sys.exit(f"The desktop app needs GTK 4 and libadwaita. {how_to_install()}")
 
 from gi.repository import Adw, Gio, GLib, Gtk
+
+if (Gtk.MAJOR_VERSION, Gtk.MINOR_VERSION) < (4, 14) or Adw.MINOR_VERSION < 4:
+    sys.exit(
+        "The desktop app needs GTK 4.14 and libadwaita 1.4, or newer. This system has "
+        f"GTK {Gtk.MAJOR_VERSION}.{Gtk.MINOR_VERSION} and libadwaita 1.{Adw.MINOR_VERSION}."
+    )
 
 from firewall_manager import client, view
 from firewall_manager.programs import StatusError
@@ -84,10 +110,13 @@ class Window(Adw.ApplicationWindow):
         self.header = Adw.HeaderBar(title_widget=self.switcher)
         self.header.pack_start(self.refresh)
         self.narrow_switcher = Adw.ViewSwitcherBar(stack=self.stack)
+        self.read_at = Gtk.Label(margin_top=6, margin_bottom=6, visible=False)
+        self.read_at.add_css_class("caption")
         self.body = Adw.Bin()
 
         toolbar = Adw.ToolbarView(content=self.body)
         toolbar.add_top_bar(self.header)
+        toolbar.add_bottom_bar(self.read_at)
         toolbar.add_bottom_bar(self.narrow_switcher)
         self.set_content(toolbar)
 
@@ -130,12 +159,15 @@ class Window(Adw.ApplicationWindow):
             self._show_start(str(error), "The state could not be read", "Try again")
             return
 
+        warnings = [notice.title for notice in view.overview(system).notices]
+
         for (title, _, show), page in zip(SCREENS, self.stack.get_pages(), strict=True):
             page.get_child().set_child(build_screen(show(system), title))
 
+        self.read_at.set_label(f"Read at {time.strftime('%H:%M:%S')}")
         self.body.set_child(self.stack)
         self._update_switchers()
-        self._announce("Firewall state updated")
+        self._announce(". ".join(["Firewall state updated", *warnings]))
 
     def _show_start(
         self, text, title="See your firewall", button="Read firewall state"
@@ -168,12 +200,16 @@ class Window(Adw.ApplicationWindow):
         """The screens can be chosen only when there is something to show."""
         wide = self._has_state() and not self.narrow
         self.header.set_title_widget(self.switcher if wide else None)
+        self.read_at.set_visible(self._has_state())
         self.narrow_switcher.set_reveal(self._has_state() and self.narrow)
 
     def _announce(self, text):
         """Tell screen readers what changed, since the focus does not move there."""
-        # Without an accessibility service, GTK uses a substitute that crashes here.
-        if self.get_at_context().__gtype__.name != "GtkTestATContext":
+        # Without an accessibility service there is no context, or a substitute that
+        # crashes here.
+        context = self.get_at_context()
+
+        if context and context.__gtype__.name != "GtkTestATContext":
             self.announce(text, Gtk.AccessibleAnnouncementPriority.MEDIUM)
 
 

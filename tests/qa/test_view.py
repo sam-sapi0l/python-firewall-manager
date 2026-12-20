@@ -1,5 +1,8 @@
 """Scope: what each screen says about the state of the machine."""
 
+import itertools
+import time
+
 import pytest
 
 from firewall_manager.client import System
@@ -38,10 +41,8 @@ def test_overview_of_a_protected_machine():
     assert screen.notices == ()
     protection, policies = screen.groups
     assert protection.rows == (
-        Row("Firewall is on", "UFW, for IPv4 and IPv6", "On", "success"),
-        Row(
-            "fail2ban is running", "2 banned addresses in 2 jails", "Running", "success"
-        ),
+        Row("UFW is on", "For IPv4 and IPv6", "On", "success"),
+        Row("fail2ban is running", "2 bans in 2 jails", "Running", "success"),
     )
     assert policies.title == "When no rule matches"
     assert policies.rows == (
@@ -54,7 +55,7 @@ def test_overview_of_a_protected_machine():
 def test_overview_when_the_firewall_is_off():
     screen = overview(system(status(active=False)))
     assert screen.groups[0].rows[0] == Row(
-        "Firewall is off", "The saved rules are not applied", "Off", "error"
+        "UFW is off", "Its saved rules are not applied", "Off", "error"
     )
     assert len(screen.groups) == 1
 
@@ -62,14 +63,14 @@ def test_overview_when_the_firewall_is_off():
 def test_overview_without_ipv6():
     """UFW blocks IPv6 in this case, so it must not say that IPv6 is open."""
     row = overview(system(status(ipv6=False))).groups[0].rows[0]
-    assert row.subtitle == "UFW, for IPv4. IPv6 is turned off in its settings"
+    assert row.subtitle == "For IPv4. IPv6 is turned off in its settings"
 
 
 @pytest.mark.parametrize(
     ("bans", "expected"),
     [
-        ({}, "0 banned addresses in 0 jails"),
-        ({"sshd": ("203.0.113.5",)}, "1 banned address in 1 jail"),
+        ({}, "0 bans in 0 jails"),
+        ({"sshd": ("203.0.113.5",)}, "1 ban in 1 jail"),
     ],
 )
 def test_number_of_bans(bans, expected):
@@ -117,7 +118,7 @@ def test_other_firewalls_are_in_every_screen_about_rules(others, title, text):
         ),
         (
             {"log": "log", "comment": "my server"},
-            ("All traffic", "From anywhere · Logged · Comment: my server"),
+            ("All traffic", "From anywhere · Logged · Comment: “my server”"),
         ),
     ],
 )
@@ -191,6 +192,52 @@ def test_order_is_kept_when_the_ip_versions_differ_in_it():
     ]
 
 
+def seen_by(version, screen):
+    """The rules of one IP version, in the order the screen gives them."""
+    other = f"IPv{10 - version} only"
+    return [(row.title, row.label) for row in rows(screen) if other not in row.subtitle]
+
+
+def test_rule_of_one_version_before_a_common_one():
+    """Found in review: the common rule came first, and the first match applies."""
+    both = {"port": "22"}
+    blocked = rule(6, port="22", action="deny", source="2001:db8::1")
+    screen = ports(system(status(rule(4, **both), blocked, rule(6, **both))))
+    assert [(row.label, row.subtitle) for row in rows(screen)] == [
+        ("Blocked", "From 2001:db8::1 · IPv6 only"),
+        ("Allowed", "From anywhere"),
+    ]
+
+
+def test_order_of_each_ip_version_is_always_kept():
+    """Every pair of lists with up to three of three rules."""
+    choices = [
+        list(order)
+        for size in range(4)
+        for order in itertools.permutations(("22", "25", "80"), size)
+    ]
+    for four, six in itertools.product(choices, repeat=2):
+        if four or six:
+            rules = [rule(4, port=port) for port in four]
+            rules += [rule(6, port=port) for port in six]
+            screen = ports(system(status(*rules)))
+            assert [title for title, _ in seen_by(4, screen)] == four
+            assert [title for title, _ in seen_by(6, screen)] == six
+
+
+def test_repeated_rules_are_all_shown():
+    repeated = [rule(version, port="22") for version in (4, 4, 6)]
+    assert len(rows(ports(system(status(*repeated))))) == 3
+
+
+def test_long_lists_are_quick():
+    """The window does not answer while this runs."""
+    rules = [rule(v, port=str(n + 1)) for v in (4, 6) for n in range(8000)]
+    start = time.process_time()
+    ports(system(status(*rules)))
+    assert time.process_time() - start < 2
+
+
 def test_order_in_one_direction_does_not_matter_for_the_other():
     a, b = {"port": "22"}, {"port": "25", "direction": "out"}
     screen = ports(
@@ -209,7 +256,7 @@ def test_no_rules():
     text = "You added no rules to UFW. The policies in Overview apply."
     assert ports(system()).empty.text == text
     off = ports(system(status(active=False))).empty
-    assert off.text == "The firewall is off."
+    assert off.text == "UFW is off."
 
 
 def test_bans_by_jail():

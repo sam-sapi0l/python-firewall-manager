@@ -132,6 +132,7 @@ def user(press, good, tmp_path):
         focused=focused,
         node=node,
         heard=heard,
+        shown=file.with_suffix(".shown").exists,
         sees=lambda text: wait(lambda: any(text in n for n in names()), text),
     )
     listener.deregister("object:announcement")
@@ -154,13 +155,13 @@ def opened(user):
 
 def test_use_with_the_keyboard_only(opened):
     opened.press("Return")
-    opened.sees("Firewall is on")
+    opened.sees("UFW is on")
     opened.press("Alt_L", "2")
     opened.sees("22, Allowed, From anywhere")
     opened.press("Alt_L", "3")
     opened.sees("203.0.113.5, IPv4")
     opened.press("Alt_L", "1")
-    opened.sees("Firewall is on")
+    opened.sees("UFW is on")
     opened.press("Control_L", "w")
     assert opened.process.wait(10) == 0
 
@@ -168,33 +169,64 @@ def test_use_with_the_keyboard_only(opened):
 @pytest.mark.parametrize("keys", [("F5",), ("Control_L", "r")])
 def test_refresh_keys(opened, keys):
     opened.press(*keys)
-    assert opened.sees("Firewall is on")
+    assert opened.sees("UFW is on")
 
 
 def test_rows_are_read_in_full(opened):
     """The state is in the name of the row, because only the name is always read."""
     opened.press("Return")
-    opened.sees("Firewall is on")
+    opened.sees("UFW is on")
     names = opened.names()
-    assert "Firewall is on, On, UFW, for IPv4 and IPv6" in names
+    assert "UFW is on, On, For IPv4 and IPv6" in names
     assert "Incoming, Blocked, Connections to this computer" in names
 
 
-def test_tab_reaches_everything(opened):
+def tab(user, times=20):
+    """The names that get the focus, in order."""
+    names = []
+    for _ in range(times):
+        user.press("Tab")
+        names.append(user.focused())
+    return names
+
+
+def test_tab_reaches_everything_in_every_screen(opened, good):
+    rules = [{**good["ufw"]["value"]["rules"][0], "port": str(n)} for n in range(1, 13)]
+    opened.answer(
+        ufw={"value": {**good["ufw"]["value"], "rules": rules}},
+        bans={"value": {"sshd": ["203.0.113.5"], "web": ["2001:db8::7"]}},
+    )
     opened.press("Return")
-    opened.sees("Firewall is on")
-    reached = []
-    for _ in range(25):
-        opened.press("Tab")
-        reached.append(opened.focused())
-    row = "Firewall is on, On, UFW, for IPv4 and IPv6"
-    assert {"Refresh", "Overview", row} <= set(reached), reached
-    assert all(reached), reached
+    opened.sees("UFW is on")
+    expected = [
+        {
+            "UFW is on, On, For IPv4 and IPv6",
+            "fail2ban is running, Running, 2 bans in 2 jails",
+            "Incoming, Blocked, Connections to this computer",
+            "Outgoing, Allowed, Connections from this computer",
+            "Routed, Blocked, Traffic that passes through this computer",
+        },
+        {f"{n}, Allowed, From anywhere · IPv4 only" for n in range(1, 13)},
+        {"203.0.113.5, IPv4", "2001:db8::7, IPv6"},
+    ]
+    for number, rows in enumerate(expected, 1):
+        opened.press("Alt_L", str(number))
+        reached = tab(opened)
+        assert rows | {"Refresh"} <= set(reached), reached
+        assert all(reached), reached
+
+
+def test_copy_command_is_reached(opened):
+    opened.answer(bans={"error": "NotRunning", "message": "fail2ban is not running."})
+    opened.press("Return")
+    opened.sees("UFW is on")
+    opened.press("Alt_L", "3")
+    assert "Copy command" in tab(opened, 6)
 
 
 def test_arrows_choose_a_screen(opened):
     opened.press("Return")
-    opened.sees("Firewall is on")
+    opened.sees("UFW is on")
     for _ in range(25):
         if opened.focused() == "Overview":
             break
@@ -203,6 +235,14 @@ def test_arrows_choose_a_screen(opened):
     assert opened.focused() == "Ports"
     opened.press("space")
     opened.sees("22, Allowed, From anywhere")
+
+
+def test_other_firewall_is_announced(opened):
+    opened.answer(other_firewalls={"value": ["firewalld"]})
+    opened.press("Return")
+    text = "Firewall state updated. Another firewall is running"
+    wait(lambda: text in opened.heard, opened.heard)
+    assert opened.sees("Another firewall is running. firewalld has its own rules")
 
 
 def test_results_are_announced(opened):
@@ -219,7 +259,7 @@ def test_failure_is_announced_and_can_be_tried_again(opened):
     wait(lambda: opened.focused() == "Try again", "the focus is not on the button")
     opened.answer()
     opened.press("Return")
-    opened.sees("Firewall is on")
+    opened.sees("UFW is on")
     assert "The state could not be read" not in opened.names()
 
 
@@ -228,7 +268,7 @@ def test_works_without_an_accessibility_service(user):
     process = user.start(DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent")
     time.sleep(3)
     user.press("Return")
-    time.sleep(1.5)
+    wait(user.shown, "the answer was not shown")
     assert process.poll() is None
     user.press("Control_L", "w")
     assert process.wait(10) == 0

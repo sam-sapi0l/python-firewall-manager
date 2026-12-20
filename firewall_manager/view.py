@@ -81,12 +81,12 @@ def ports(system):
         text = "You added no rules to UFW. The policies in Overview apply."
         return Screen(
             notices,
-            empty=Empty("No rules", text if ufw.active else "The firewall is off."),
+            empty=Empty("No rules", text if ufw.active else "UFW is off."),
         )
 
     if not ufw.active:
         notices = (
-            Notice("These rules are not applied", "The firewall is off."),
+            Notice("These rules are not applied", "UFW is off."),
             *notices,
         )
 
@@ -96,9 +96,9 @@ def ports(system):
         rules = [rule for rule in ufw.rules if rule.direction == direction]
 
         if rules:
-            rows = [_rule_row(rule, version) for rule, version in _join(rules)]
+            joined = _join(rules)
             groups.append(
-                Group(title, _limit(rows), "The first rule that matches applies.")
+                Group(title, _limit(joined, lambda pair: _rule_row(*pair)), "Saved in UFW. The first rule that matches applies.")
             )
 
     return Screen(notices, tuple(groups))
@@ -126,7 +126,7 @@ def banned(system):
         groups=tuple(
             Group(
                 jail,
-                _limit([Row(address, _kind(address)) for address in addresses])
+                _limit(addresses, lambda address: Row(address, _kind(address)))
                 or (Row("No banned addresses"),),
             )
             for jail, addresses in bans.items()
@@ -139,12 +139,12 @@ def _ufw_row(ufw):
         return _failure("UFW", ufw)
 
     if not ufw.active:
-        return Row("Firewall is off", "The saved rules are not applied", "Off", "error")
+        return Row("UFW is off", "Its saved rules are not applied", "Off", "error")
 
     versions = (
         "IPv4 and IPv6" if ufw.ipv6 else "IPv4. IPv6 is turned off in its settings"
     )
-    return Row("Firewall is on", f"UFW, for {versions}", "On", "success")
+    return Row("UFW is on", f"For {versions}", "On", "success")
 
 
 def _bans_row(bans):
@@ -152,9 +152,9 @@ def _bans_row(bans):
         return _failure("fail2ban", bans)
 
     total = sum(len(addresses) for addresses in bans.values())
-    addresses = "address" if total == 1 else "addresses"
+    noun = "ban" if total == 1 else "bans"
     jails = "jail" if len(bans) == 1 else "jails"
-    text = f"{total} banned {addresses} in {len(bans)} {jails}"
+    text = f"{total} {noun} in {len(bans)} {jails}"
     return Row("fail2ban is running", text, "Running", "success")
 
 
@@ -203,20 +203,34 @@ def _other_firewalls(names):
 def _join(rules):
     """Pair each rule with its IP version, or with None if it is for both.
 
-    Rules apply in order, so they are joined only if both lists have the same order.
+    The first rule that matches applies, so the order of each version is kept.
     """
-    lists = {
-        version: [replace(rule, version=0) for rule in rules if rule.version == version]
+    four, six = (
+        [replace(rule, version=0) for rule in rules if rule.version == version]
         for version in (4, 6)
-    }
-    both = [rule for rule in lists[4] if rule in lists[6]]
+    )
+    in_four, in_six = set(four), set(six)
+    both = [rule for rule in four if rule in in_six]
 
-    if both != [rule for rule in lists[6] if rule in lists[4]]:
-        both = []
+    if both != [rule for rule in six if rule in in_four] or len(both) != len(set(both)):
+        return [(rule, 4) for rule in four] + [(rule, 6) for rule in six]
 
-    return [(rule, None if rule in both else 4) for rule in lists[4]] + [
-        (rule, 6) for rule in lists[6] if rule not in both
-    ]
+    joined: list[tuple] = []
+    rest = iter(six)
+
+    for rule in four:
+        if rule not in in_six:
+            joined.append((rule, 4))
+            continue
+
+        for other in rest:
+            if other == rule:
+                break
+            joined.append((other, 6))
+
+        joined.append((rule, None))
+
+    return joined + [(rule, 6) for rule in rest]
 
 
 def _rule_row(rule, version):
@@ -247,7 +261,8 @@ def _rule_row(rule, version):
 
     # Free text goes last, so it cannot pass as something the app says.
     if rule.comment:
-        parts.append(f"Comment: {rule.comment}")
+        comment = rule.comment.replace("”", '"')
+        parts.append(f"Comment: “{comment}”")
 
     return Row(_traffic(rule), " · ".join(parts), label, style)
 
@@ -266,10 +281,10 @@ def _ports(text):
     return text.replace(",", ", ").replace(":", "-")
 
 
-def _limit(rows):
-    hidden = len(rows) - LIMIT
+def _limit(items, make):
+    hidden = len(items) - LIMIT
     more = (Row(f"{hidden} more are not shown"),) if hidden > 0 else ()
-    return (*rows[:LIMIT], *more)
+    return (*(make(item) for item in items[:LIMIT]), *more)
 
 
 def _kind(text):
