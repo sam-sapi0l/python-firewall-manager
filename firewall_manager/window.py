@@ -52,7 +52,7 @@ APP_ID = "io.github.sam_sapi0l.FirewallManager"
 SCREENS = (
     ("Overview", "security-high-symbolic", view.overview),
     ("Ports", "network-server-symbolic", view.ports),
-    ("Banned addresses", "action-unavailable-symbolic", view.banned),
+    ("Banned", "action-unavailable-symbolic", view.banned),
 )
 SHORTCUTS = {
     "win.refresh": ("F5", "<Control>r"),
@@ -88,7 +88,7 @@ def ask_helper(answer):
 class Window(Adw.ApplicationWindow):
     def __init__(self, application, ask=ask_helper):
         super().__init__(application=application, title="Firewall Manager")
-        self.set_default_size(680, 640)
+        self.set_default_size(780, 640)
         self.set_size_request(340, 320)
         self.ask = ask
         self.reading = False
@@ -120,7 +120,7 @@ class Window(Adw.ApplicationWindow):
         toolbar.add_bottom_bar(self.narrow_switcher)
         self.set_content(toolbar)
 
-        narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 600sp"))
+        narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 760sp"))
         narrow.connect("apply", self._set_narrow, True)
         narrow.connect("unapply", self._set_narrow, False)
         self.add_breakpoint(narrow)

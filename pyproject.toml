@@ -23,8 +23,9 @@ packages = ["firewall_manager"]
 testpaths = ["tests"]
 # These have their own steps in CI. tests/integration/real changes firewall rules, in an isolated
 # network. tests/integration/installed installs the helper and a permission rule.
+# Its folder "live" turns UFW and fail2ban on, only in a container of CI.
 # tests/integration/window needs GTK and a display.
-norecursedirs = ["real", "installed", "window", ".*"]
+norecursedirs = ["real", "installed", "live", "window", ".*"]
 addopts = "--strict-markers --strict-config --import-mode=importlib -ra"
 
 [tool.coverage.run]

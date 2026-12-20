@@ -220,3 +220,17 @@ def test_valid_markup_from_the_system_is_shown_as_it_is(app, good, text):
     title = "Another firewall may be active"
     notice = f"{title}. {text} may have other rules, which are not shown here."
     assert notice in app.texts()
+
+
+@pytest.mark.parametrize("width", [360, 600, 700, 780, 900])
+def test_names_of_the_screens_are_never_cut(app, width):
+    """Also with the three window buttons that Ubuntu has."""
+    layout = "icon:minimize,maximize,close"
+    Gtk.Settings.get_default().set_property("gtk-decoration-layout", layout)
+    app.window.set_default_size(width, 640)
+    app.read()
+    app.settle(1)
+    names = {"Overview", "Ports", "Banned"}
+    labels = [w for w in app.find(Gtk.Label) if w.get_text() in names]
+    assert {w.get_text() for w in labels} == names
+    assert not any(w.get_layout().is_ellipsized() for w in labels)
