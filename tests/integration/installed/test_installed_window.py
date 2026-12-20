@@ -34,7 +34,7 @@ def test_window_shows_the_machine(run, allowed):
         f"fail2ban is not running. {command}",
         "Stopped",
     ]
-    if "(None)" in run("sudo", "ufw", "show", "added")[1]:
+    if "ID=fedora" not in Path("/etc/os-release").read_text().splitlines():
         assert {"No rules", "UFW is off."} <= set(ports)
     else:  # Fedora comes with some rules
         assert "These rules are not applied. UFW is off." in ports

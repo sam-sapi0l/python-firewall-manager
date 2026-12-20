@@ -24,14 +24,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ["ubuntu:26.04", "debian:13", "fedora:43"]
+        image: ["ubuntu:24.04", "ubuntu:26.04", "debian:13", "fedora:43"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Prepare the system
         run: |
-          docker run --name prepare -v "$PWD:/source:ro" "$IMAGE" sh /source/.github/scripts/prepare_desktop.sh
+          docker run --name prepare -e IMAGE -v "$PWD:/source:ro" "$IMAGE" sh /source/.github/scripts/prepare_desktop.sh
           docker commit prepare desktop
         env:
           IMAGE: ${{ matrix.image }}
@@ -40,7 +40,8 @@ jobs:
           docker run -d --name desktop --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp \
             -e container=docker -v "$PWD:/source:ro" desktop /sbin/init
           docker exec desktop sh -c 'for n in $(seq 60); do
-            state=$(systemctl is-system-running); case $state in running|degraded) break;; esac; sleep 1; done; echo $state'
+            systemctl is-active -q dbus polkit multi-user.target && exit 0; systemctl start polkit; sleep 1; done
+            systemctl --failed; exit 1'
           cat > run <<'SCRIPT'
           #!/bin/sh
           # Run a command as the normal user, in the folder of the app.

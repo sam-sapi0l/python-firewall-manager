@@ -15,17 +15,34 @@ def after(texts, title, count):
     return texts[start + 1 : start + 1 + count]
 
 
-def test_window_shows_the_real_rules_and_bans(run, allowed, live):
-    command = (
-        str(DESKTOP),
-        "/usr/bin/python3",
-        "-B",
-        str(HERE.parent / "real_window.py"),
-    )
+def open_window(run):
+    script = HERE.parent / "real_window.py"
     env = {**os.environ, "PYTHONPATH": str(ROOT)}
-    code, output, errors = run(*command, env=env)
+    code, output, errors = run(
+        str(DESKTOP), "/usr/bin/python3", "-B", str(script), env=env
+    )
     assert code == 0, errors
-    overview, ports, banned = json.loads(output.splitlines()[-1])
+    return json.loads(output.splitlines()[-1])
+
+
+def test_window_warns_about_firewalld(run, sudo, allowed):
+    """Fedora uses it by default, and UFW knows nothing about its rules."""
+    notice = (
+        "Another firewall may be active. "
+        "firewalld may have other rules, which are not shown here."
+    )
+    assert notice not in open_window(run)[0]
+    sudo("systemctl", "start", "firewalld")
+    try:
+        overview, ports, _ = open_window(run)
+    finally:
+        sudo("systemctl", "stop", "firewalld")
+    assert notice in overview
+    assert notice in ports
+
+
+def test_window_shows_the_real_rules_and_bans(run, allowed, live):
+    overview, ports, banned = open_window(run)
 
     assert after(overview, "UFW is on", 2) == ["For IPv4 and IPv6", "On"]
     assert after(overview, "Incoming", 2) == ["Connections to this computer", "Blocked"]

@@ -5,6 +5,7 @@ not a protection.
 """
 
 import os
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -20,7 +21,17 @@ banaction = iptables-multiport
 
 
 def pytest_configure():
-    if os.environ.get("GITHUB_ACTIONS") != "true" or not Path("/.dockerenv").exists():
+    # The preparation script creates this file. Besides "lo", a container has one
+    # network card, so this also refuses one that shares the network of its host.
+    disposable = Path("/etc/firewall-manager-disposable").exists()
+    cards = {path.name for path in Path("/sys/class/net").iterdir()}
+    if (
+        os.environ.get("GITHUB_ACTIONS") != "true"
+        or not disposable
+        or not Path("/.dockerenv").exists()
+        or cards - {"lo", "eth0", "bonding_masters"}
+        or Path("/sys/class/net/eth0/device").exists()  # a real card, not a virtual one
+    ):
         pytest.exit("refusing to run: only for a container in CI", returncode=2)
 
 
@@ -44,7 +55,7 @@ def live(sudo, tmp_path):
     sudo("ufw", "--force", "enable")
     for line in sudo("ufw", "show", "added").splitlines():  # Fedora comes with some
         if line.startswith("ufw "):
-            sudo("ufw", "delete", *line.split()[1:])
+            sudo("ufw", "delete", *shlex.split(line)[1:])
     assert "(None)" in sudo("ufw", "show", "added")
     for rule in (
         ["allow", "80/tcp"],
