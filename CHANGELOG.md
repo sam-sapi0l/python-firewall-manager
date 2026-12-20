@@ -11,6 +11,7 @@
   permission for a few minutes.
 - Added the window of the desktop app, read-only: an overview, the UFW rules and the
   addresses banned by fail2ban. Start it with `python3 -m firewall_manager.window`.
+  Tested in Ubuntu 24.04 and 26.04, Debian 13 and Fedora 43.
 
 ## 0.4.0 - 2026-12-19
 

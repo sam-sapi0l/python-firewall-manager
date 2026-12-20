@@ -59,10 +59,11 @@ Try it in a VM first. A wrong rule can lock you out of a remote machine.
 
 A window that shows the state of UFW and fail2ban: if UFW is on, its rules, and the
 banned addresses. It is read-only for now. It needs GTK 4.14 and libadwaita 1.4 or
-newer, as in Ubuntu 24.04.
+newer. The tests use it in Ubuntu 24.04 and 26.04, Debian 13 and Fedora 43.
 
 ```bash
 sudo apt install python3-gi gir1.2-adw-1 pkexec
+# In Fedora: sudo dnf install python3-gobject libadwaita polkit
 sudo sh data/install-helper.sh
 python3 -m firewall_manager.window
 ```
@@ -72,7 +73,8 @@ state through a small helper, installed by the second command. `Alt+1` to `Alt+3
 change the screen and `F5` reads the state again.
 
 It shows the rules saved in UFW. It does not show the ones UFW brings by itself,
-such as the one that allows ping, or the rules of other firewalls.
+such as the one that allows ping, or the rules of other firewalls. Fedora
+normally uses firewalld, so there the window only warns that it may have other rules.
 If UFW does not use IPv6, its IPv6 rules are left out. Lists stop at 500 lines and say
 how many are missing.
 
