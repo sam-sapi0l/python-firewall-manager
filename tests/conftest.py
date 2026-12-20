@@ -5,7 +5,8 @@ cannot start any process. Integration tests run a copy of the CLI whose PATH
 holds only fake iptables binaries. There are two exceptions, both only for CI:
 tests/integration/real uses real iptables and refuses to run outside a new, empty
 network namespace. tests/integration/installed only reads the firewall, through
-the installed helper, and refuses to run outside GitHub Actions.
+the installed helper, and refuses to run outside GitHub Actions. Its folder "live"
+changes the firewall of a disposable container there, which has its own network.
 tests/integration/window starts only the desktop app, with the helper replaced.
 """
 

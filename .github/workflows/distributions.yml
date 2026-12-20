@@ -1,0 +1,69 @@
+name: Distributions
+
+# The desktop app in other systems, with their own GTK, polkit, UFW and fail2ban.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1" # the systems change even when this project does not
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: distributions-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: Desktop app (${{ matrix.image }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:26.04", "debian:13", "fedora:43"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare the system
+        run: |
+          docker run --name prepare -v "$PWD:/source:ro" "$IMAGE" sh /source/.github/scripts/prepare_desktop.sh
+          docker commit prepare desktop
+        env:
+          IMAGE: ${{ matrix.image }}
+      - name: Start it with its own services and network
+        run: |
+          docker run -d --name desktop --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp \
+            -e container=docker -v "$PWD:/source:ro" desktop /sbin/init
+          docker exec desktop sh -c 'for n in $(seq 60); do
+            state=$(systemctl is-system-running); case $state in running|degraded) break;; esac; sleep 1; done; echo $state'
+          cat > run <<'SCRIPT'
+          #!/bin/sh
+          # Run a command as the normal user, in the folder of the app.
+          exec docker exec -u runner -w /srv/app -e GITHUB_ACTIONS=true desktop "$@"
+          SCRIPT
+          chmod +x run
+          docker exec desktop sh -c 'cp -r /source /srv/app && mkdir /srv/venv && chown -R runner: /srv/app /srv/venv'
+          ./run python3 -m venv --system-site-packages /srv/venv
+          ./run /srv/venv/bin/pip install -q -e ".[test]"
+          ./run python3 -c 'import gi; gi.require_version("Adw", "1"); from gi.repository import Adw, Gtk; print("GTK", Gtk.MAJOR_VERSION, Gtk.MINOR_VERSION, "libadwaita", Adw.MINOR_VERSION)'
+      - name: Use the window with the keyboard and as a screen reader
+        run: |
+          ./run tests/integration/window/desktop.sh /srv/venv/bin/python -m pytest tests/integration/window --junitxml=/tmp/window.xml
+          ./run python3 .github/scripts/check_tests.py report /tmp/window.xml
+      - name: Install the helper and ask it through pkexec
+        run: |
+          ./run sudo sh data/install-helper.sh
+          ./run /srv/venv/bin/python -m pytest tests/integration/installed --junitxml=/tmp/installed.xml
+          ./run python3 .github/scripts/check_tests.py report /tmp/installed.xml
+      - name: See real rules and bans in the window
+        run: |
+          ./run /srv/venv/bin/python -m pytest tests/integration/installed/live --junitxml=/tmp/live.xml
+          ./run python3 .github/scripts/check_tests.py report /tmp/live.xml
+      - name: Logs of the system
+        if: failure()
+        run: docker exec desktop journalctl --no-pager -n 80
