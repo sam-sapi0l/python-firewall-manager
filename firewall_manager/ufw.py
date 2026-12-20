@@ -19,6 +19,7 @@ IPV6_SUPPORT = Path("/proc/sys/net/ipv6")
 
 SETTING = re.compile(r'IPV6="?\w', re.IGNORECASE)
 RULE_MARK = "### tuple ###"
+USER_RULE = re.compile(r"-\S+ ufw6?-user-(input|output|forward)\b")
 POLICIES = re.compile(
     r"Default: (allow|deny|reject) \(incoming\), (allow|deny|reject) \(outgoing\), "
     r"(allow|deny|reject|disabled) \(routed\)"
@@ -123,11 +124,27 @@ def read_rules(version):
     if "### RULES ###" not in lines or lines[-1] != "COMMIT":
         raise StatusError(f"{path} is incomplete.")
 
-    return [
-        parse_rule(line.removeprefix(RULE_MARK), version)
-        for line in lines
-        if line.startswith(RULE_MARK)
-    ]
+    rules = []
+    described = False
+    ended = False
+
+    for line in lines:
+        if line == "### END RULES ###":
+            ended = True
+        elif ended:
+            # After the rules, UFW writes only lines about logging and rate limits.
+            if line.startswith(RULE_MARK) or USER_RULE.match(line):
+                raise StatusError(f"A rule in {path} is out of place: {line}")
+        elif line.startswith(RULE_MARK):
+            rules.append(parse_rule(line.removeprefix(RULE_MARK), version))
+            described = True
+        elif not line:
+            described = False
+        elif USER_RULE.match(line) and not described:
+            # UFW would apply it, so a list without it would be wrong.
+            raise StatusError(f"A rule in {path} was not recognized: {line}")
+
+    return rules
 
 
 def parse_rule(text, version):

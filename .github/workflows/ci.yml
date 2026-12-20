@@ -85,6 +85,18 @@ jobs:
           sudo apt-get install -q -y --no-install-recommends ufw fail2ban polkitd pkexec
           dpkg-query -W iptables ufw fail2ban polkitd pkexec
           ! systemctl is-active fail2ban
+      - name: Install GTK and a desktop without a screen
+        run: |
+          sudo apt-get install -q -y --no-install-recommends mutter dbus-daemon at-spi2-core \
+            python3-gi python3-venv gir1.2-adw-1 gir1.2-atspi-2.0
+          dpkg-query -W mutter libgtk-4-1 libadwaita-1-0
+          /usr/bin/python3 -m venv --system-site-packages "$RUNNER_TEMP/gtk"
+          "$RUNNER_TEMP/gtk/bin/pip" install -e ".[test]"
+      - name: Use the window with the keyboard and as a screen reader
+        run: |
+          tests/integration/window/desktop.sh "$RUNNER_TEMP/gtk/bin/python" -m pytest \
+            tests/integration/window --junitxml=window.xml
+          python .github/scripts/check_tests.py report window.xml
       - name: Save the host settings
         shell: bash
         run: |
@@ -103,7 +115,7 @@ jobs:
           # GitHub leaves these folders open to all. In Ubuntu, only root can change them.
           sudo chmod 755 /usr/share /usr/share/polkit-1 /usr/share/polkit-1/actions
           sudo sh data/install-helper.sh
-      - name: Ask the installed helper through pkexec, as a normal user
+      - name: Ask the installed helper through pkexec, as a normal user, also with the window
         run: |
           python -m pytest tests/integration/installed -p no:cacheprovider --junitxml=installed.xml
           python .github/scripts/check_tests.py report installed.xml

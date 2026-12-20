@@ -21,9 +21,10 @@ packages = ["firewall_manager"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# These two run only in CI. tests/integration/real changes firewall rules, in an isolated
+# These have their own steps in CI. tests/integration/real changes firewall rules, in an isolated
 # network. tests/integration/installed installs the helper and a permission rule.
-norecursedirs = ["real", "installed", ".*"]
+# tests/integration/window needs GTK and a display.
+norecursedirs = ["real", "installed", "window", ".*"]
 addopts = "--strict-markers --strict-config --import-mode=importlib -ra"
 
 [tool.coverage.run]
@@ -44,3 +45,7 @@ skips = ["B404"]
 [tool.mypy]
 files = ["firewall_manager", ".github/scripts"]
 check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = ["gi", "gi.*"]
+ignore_missing_imports = true

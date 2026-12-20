@@ -5,10 +5,12 @@
 - Updating and deleting no longer blame another program when `iptables` fails to
   confirm the rule.
 - Added the code that reads UFW rules, fail2ban bans and the state of
-  three other firewall services, for the planned desktop app. The menu does not use it yet.
-- Added the helper that will read this state as root for the desktop app. It accepts
+  three other firewall services, for the desktop app. The menu does not use it.
+- Added the helper that reads this state as root for the desktop app. It accepts
   one request. polkit asks for an administrator password, and can keep the
   permission for a few minutes.
+- Added the window of the desktop app, read-only: an overview, the UFW rules and the
+  addresses banned by fail2ban. Start it with `python3 -m firewall_manager.window`.
 
 ## 0.4.0 - 2026-12-19
 
