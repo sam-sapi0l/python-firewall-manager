@@ -55,6 +55,24 @@ needs at least one filter, so a rule cannot match all traffic by accident.
 
 Try it in a VM first. A wrong rule can lock you out of a remote machine.
 
+## Desktop app (preview)
+
+A window for Ubuntu that shows the state of UFW and fail2ban: if the firewall is
+on, the rules, and the banned addresses. It is read-only for now.
+
+```bash
+sudo apt install python3-gi gir1.2-adw-1
+sudo sh data/install-helper.sh
+python3 -m firewall_manager.window
+```
+
+The window does not run as root. It asks for an administrator password to read the
+state through a small helper, installed by the second command. `Alt+1` to `Alt+3`
+change the screen and `F5` reads the state again.
+
+It shows the rules you added to UFW. It does not show the ones UFW brings by
+itself, such as the one that allows ping, or the rules of other firewalls.
+
 ## Limitations
 
 - A rule covers one IP version. A port blocked for IPv4 can still be open for
@@ -71,11 +89,10 @@ Try it in a VM first. A wrong rule can lock you out of a remote machine.
 
 Planned, not available yet:
 
-- A desktop app for Ubuntu that shows the firewall in one window: open or block a
-  port with UFW, and see, block or release the addresses banned by fail2ban. The
-  window itself will not run as root.
+- Changes in the desktop app: open or block a port with UFW, and block or release
+  an address with fail2ban.
 
-Once the app starts, the CLI will only get fixes.
+The CLI will only get fixes.
 
 ## License
 
