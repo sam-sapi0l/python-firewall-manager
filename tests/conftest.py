@@ -281,6 +281,8 @@ def programs(monkeypatch, tmp_path):
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(shutil, "which", which)
     monkeypatch.setattr(ufw, "RULES", state.rules)
+    state.fedora_rules = {n: tmp_path / f"fedora-{n}.rules" for n in (4, 6)}
+    monkeypatch.setattr(ufw, "FEDORA_RULES", state.fedora_rules, raising=False)
     monkeypatch.setattr(ufw, "SETTINGS", state.settings)
     monkeypatch.setattr(ufw, "IPV6_SUPPORT", tmp_path)
     return state

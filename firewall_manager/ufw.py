@@ -13,6 +13,7 @@ from firewall_manager.programs import StatusError, read_output
 from firewall_manager.text import printable, split_lines
 
 RULES = {4: Path("/etc/ufw/user.rules"), 6: Path("/etc/ufw/user6.rules")}
+FEDORA_RULES = {4: Path("/var/lib/ufw/user.rules"), 6: Path("/var/lib/ufw/user6.rules")}
 SETTINGS = (Path("/etc/default/ufw"), Path("/etc/ufw/ufw.conf"))
 
 IPV6_SUPPORT = Path("/proc/sys/net/ipv6")
@@ -119,6 +120,13 @@ def uses_ipv6():
 
 def read_rules(version):
     path = RULES[version]
+
+    if FEDORA_RULES[version].exists():
+        if path.exists():
+            raise StatusError(f"UFW has rules in two places: {path}, {FEDORA_RULES[version]}")
+
+        path = FEDORA_RULES[version]
+
     lines = split_lines(read_file(path).rstrip("\n"))
 
     if "### RULES ###" not in lines or lines[-1] != "COMMIT":

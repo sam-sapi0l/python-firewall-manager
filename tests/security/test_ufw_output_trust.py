@@ -252,3 +252,18 @@ def test_limits_in_a_new_installation_are_not_rules(programs):
         "-A ufw-user-limit -j REJECT\n-A ufw-user-limit-accept -j ACCEPT\nCOMMIT\n"
     )
     assert read_rules(4) == []
+
+
+def test_rules_where_fedora_keeps_them(programs):
+    programs.write_rules(4, RULE)
+    for version in (4, 6):
+        programs.rules[version].rename(programs.fedora_rules[version])
+    (rule,) = read_rules(4)
+    assert rule.port == "22"
+
+
+def test_rules_in_two_places_are_not_guessed(programs):
+    """Only one of them is used, and the other may be a leftover."""
+    programs.fedora_rules[4].write_text("*filter\n### RULES ###\nCOMMIT\n")
+    with pytest.raises(StatusError, match="two places"):
+        read_rules(4)
