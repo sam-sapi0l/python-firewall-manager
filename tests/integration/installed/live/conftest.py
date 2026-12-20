@@ -41,6 +41,7 @@ def live(sudo, tmp_path):
     jail.write_text(JAIL)
     sudo("install", "-m", "644", str(jail), "/etc/fail2ban/jail.d/zz-demo.local")
     sudo("touch", "/var/log/demo.log")
+    sudo("ufw", "--force", "reset")
     for rule in (
         ["allow", "80/tcp"],
         ["insert", "1", "deny", "from", "203.0.113.5"],
