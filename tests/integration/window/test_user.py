@@ -20,14 +20,22 @@ REAL_POPEN = subprocess.Popen
 MUTTER = "org.gnome.Mutter.RemoteDesktop"
 
 
-def call(name, path, interface, method, arguments=None):
+@pytest.fixture(scope="module")
+def call():
+    """Call a method of the desktop. mutter removes the keyboard if its caller leaves."""
     bus = Gio.bus_get_sync(Gio.BusType.SESSION)
-    flags = Gio.DBusCallFlags.NONE
-    return bus.call_sync(name, path, interface, method, arguments, None, flags, 5000)
+
+    def send(name, path, interface, method, arguments=None):
+        flags = Gio.DBusCallFlags.NONE
+        return bus.call_sync(
+            name, path, interface, method, arguments, None, flags, 5000
+        )
+
+    return send
 
 
 @pytest.fixture(scope="module")
-def press():
+def press(call):
     """Press keys as a real keyboard, for example press("Alt_L", "2")."""
     try:
         overview = GLib.Variant(
