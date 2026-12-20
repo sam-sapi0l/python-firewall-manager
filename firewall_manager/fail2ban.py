@@ -6,6 +6,8 @@ import re
 from firewall_manager.programs import StatusError, expect, read_output
 from firewall_manager.text import printable
 
+START = "sudo systemctl start fail2ban"
+
 
 class NotRunning(StatusError):
     pass
@@ -19,7 +21,7 @@ def read_bans():
         # No socket, or nothing listening on it. Other failures may be temporary.
         if re.search(r"Is fail2ban running\?|\[Errno 111\].* Unable to contact", str(error)):
             raise NotRunning(
-                "fail2ban is not running. Start it with: sudo systemctl start fail2ban"
+                f"fail2ban is not running. Start it with: {START}"
             ) from error
         raise
 
