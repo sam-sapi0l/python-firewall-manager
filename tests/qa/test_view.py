@@ -63,7 +63,7 @@ def test_overview_when_the_firewall_is_off():
 def test_overview_without_ipv6():
     """UFW blocks IPv6 in this case, so it must not say that IPv6 is open."""
     row = overview(system(status(ipv6=False))).groups[0].rows[0]
-    assert row.subtitle == "For IPv4. IPv6 is turned off in its settings"
+    assert row.subtitle == "For IPv4. It does not use its IPv6 rules"
 
 
 @pytest.mark.parametrize(
@@ -78,21 +78,18 @@ def test_number_of_bans(bans, expected):
 
 
 @pytest.mark.parametrize(
-    ("others", "title", "text"),
+    ("others", "names"),
     [
-        (("firewalld",), "Another firewall is running", "firewalld has its own rules"),
-        (
-            ("firewalld", "nftables"),
-            "Other firewalls are running",
-            "firewalld and nftables have their own rules",
-        ),
+        (("firewalld",), "firewalld"),
+        (("firewalld", "nftables"), "firewalld and nftables"),
     ],
 )
-def test_other_firewalls_are_in_every_screen_about_rules(others, title, text):
+def test_other_firewalls_are_in_every_screen_about_rules(others, names):
     for screen in (overview, ports):
         (notice,) = screen(system(status(rule()), others=others)).notices
-        assert notice.title == title
-        assert notice.text == f"{text}, which are not shown here."
+        assert notice.title == "Another firewall may be active"
+        expected = f"{names} may have other rules, which are not shown here."
+        assert notice.text == expected
 
 
 @pytest.mark.parametrize(
@@ -210,11 +207,11 @@ def test_rule_of_one_version_before_a_common_one():
 
 
 def test_order_of_each_ip_version_is_always_kept():
-    """Every pair of lists with up to three of three rules."""
+    """Every pair of lists with up to three rules, which may repeat."""
     choices = [
         list(order)
         for size in range(4)
-        for order in itertools.permutations(("22", "25", "80"), size)
+        for order in itertools.product(("22", "25", "80"), repeat=size)
     ]
     for four, six in itertools.product(choices, repeat=2):
         if four or six:

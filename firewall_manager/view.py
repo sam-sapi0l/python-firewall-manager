@@ -142,7 +142,7 @@ def _ufw_row(ufw):
         return Row("UFW is off", "Its saved rules are not applied", "Off", "error")
 
     versions = (
-        "IPv4 and IPv6" if ufw.ipv6 else "IPv4. IPv6 is turned off in its settings"
+        "IPv4 and IPv6" if ufw.ipv6 else "IPv4. It does not use its IPv6 rules"
     )
     return Row("UFW is on", f"For {versions}", "On", "success")
 
@@ -191,13 +191,9 @@ def _other_firewalls(names):
     if not names:
         return ()
 
-    if len(names) == 1:
-        title, verb = "Another firewall is running", "has its"
-    else:
-        title, verb = "Other firewalls are running", "have their"
-
-    text = f"{' and '.join(names)} {verb} own rules, which are not shown here."
-    return (Notice(title, text),)
+    # They may be only starting or stopping, so this does not say that they are running.
+    text = f"{' and '.join(names)} may have other rules, which are not shown here."
+    return (Notice("Another firewall may be active", text),)
 
 
 def _join(rules):

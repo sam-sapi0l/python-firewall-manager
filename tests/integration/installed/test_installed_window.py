@@ -41,4 +41,5 @@ def test_window_shows_the_machine(run, allowed):
 def test_window_without_permission(run):
     for texts in open_window(run):
         assert "The state could not be read" in texts
+        assert any(text.startswith("Permission denied: ") for text in texts)
         assert not any("UFW is" in text for text in texts)

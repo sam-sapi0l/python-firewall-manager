@@ -150,6 +150,7 @@ class Window(Adw.ApplicationWindow):
         self.ask(self._answered)
 
     def _answered(self, code, output, errors):
+        read_at = time.strftime("%Y-%m-%d %H:%M:%S")
         self.reading = False
         self.refresh.set_sensitive(True)
 
@@ -164,7 +165,7 @@ class Window(Adw.ApplicationWindow):
         for (title, _, show), page in zip(SCREENS, self.stack.get_pages(), strict=True):
             page.get_child().set_child(build_screen(show(system), title))
 
-        self.read_at.set_label(f"Read at {time.strftime('%H:%M:%S')}")
+        self.read_at.set_label(f"Read at {read_at}")
         self.body.set_child(self.stack)
         self._update_switchers()
         self._announce(". ".join(["Firewall state updated", *warnings]))

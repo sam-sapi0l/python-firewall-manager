@@ -240,9 +240,9 @@ def test_arrows_choose_a_screen(opened):
 def test_other_firewall_is_announced(opened):
     opened.answer(other_firewalls={"value": ["firewalld"]})
     opened.press("Return")
-    text = "Firewall state updated. Another firewall is running"
+    text = "Firewall state updated. Another firewall may be active"
     wait(lambda: text in opened.heard, opened.heard)
-    assert opened.sees("Another firewall is running. firewalld has its own rules")
+    assert opened.sees("Another firewall may be active. firewalld may have other rules")
 
 
 def test_results_are_announced(opened):

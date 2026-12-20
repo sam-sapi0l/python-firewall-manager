@@ -85,7 +85,7 @@ def test_screen_stays_the_same_after_refresh(app):
 def test_warnings_are_visible(app):
     app.read(other_firewalls={"value": ["firewalld"]})
     (banner,) = app.find(Adw.Banner)
-    assert "firewalld has its own rules" in banner.get_title()
+    assert "firewalld may have other rules" in banner.get_title()
 
 
 def test_command_to_start_fail2ban_is_copied(app):
@@ -189,17 +189,34 @@ def test_real_process(app, monkeypatch, script, expected):
 def test_time_of_the_reading_is_shown_with_the_state(app, monkeypatch):
     """The state can change after it is read, so each screen says when that was."""
     assert not any("Read at" in text for text in app.texts())
-    monkeypatch.setattr(module.time, "strftime", lambda _: "12:34:56")
+    monkeypatch.setattr(module.time, "strftime", lambda _: "2026-12-19 12:34:56")
     app.read()
     for number in range(3):
         show(app, number)
-        assert "Read at 12:34:56" in app.texts()
+        assert "Read at 2026-12-19 12:34:56" in app.texts()
     app.window.activate_action("win.refresh")
     app.settle()
-    assert "Read at 12:34:56" not in app.texts()
+    assert "Read at 2026-12-19 12:34:56" not in app.texts()
 
 
 def test_no_accessibility_context(app, monkeypatch):
     monkeypatch.setattr(module.Window, "get_at_context", lambda self: None)
     app.read()
     assert "UFW is on" in app.texts()
+
+
+@pytest.mark.parametrize("text", ["<b>x</b>", "&lt;"])
+def test_valid_markup_from_the_system_is_shown_as_it_is(app, good, text):
+    rule = {"version": 4, "action": "allow", "direction": "in", "comment": text}
+    app.read(
+        ufw={"value": {**good["ufw"]["value"], "rules": [rule]}},
+        bans={"value": {text: [text]}},
+        other_firewalls={"value": [text]},
+    )
+    for number in range(3):
+        show(app, number)
+        assert any(text in shown for shown in app.texts())
+    show(app, 0)
+    title = "Another firewall may be active"
+    notice = f"{title}. {text} may have other rules, which are not shown here."
+    assert notice in app.texts()

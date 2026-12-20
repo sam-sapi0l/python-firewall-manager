@@ -231,3 +231,15 @@ def test_lines_that_ufw_adds_after_the_rules_are_expected(programs):
         "\n### END RULES ###\n\n### LOGGING ###\n-A ufw-logging-deny -j LOG\nCOMMIT\n"
     )
     assert len(read_rules(4)) == 1
+
+
+@pytest.mark.parametrize(
+    "late",
+    [f"### tuple ### {RULE}", "-A ufw-user-input -j ACCEPT", "-I ufw6-user-output x"],
+)
+def test_rule_after_the_end_of_the_rules_is_not_ignored(programs, late):
+    programs.rules[4].write_text(
+        f"*filter\n### RULES ###\n\n### END RULES ###\n{late}\nCOMMIT\n"
+    )
+    with pytest.raises(StatusError, match="out of place"):
+        read_rules(4)

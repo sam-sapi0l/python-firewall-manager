@@ -73,6 +73,8 @@ change the screen and `F5` reads the state again.
 
 It shows the rules saved in UFW. It does not show the ones UFW brings by itself,
 such as the one that allows ping, or the rules of other firewalls.
+If UFW does not use IPv6, its IPv6 rules are left out. Lists stop at 500 lines and say
+how many are missing.
 
 ## Limitations
 
