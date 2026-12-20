@@ -179,6 +179,8 @@ def test_rows_are_read_in_full(opened):
     names = opened.names()
     assert "UFW is on, On, For IPv4 and IPv6" in names
     assert "Incoming, Blocked, Connections to this computer" in names
+    described = [child.get_description() for child in walk(opened.node())]
+    assert "For IPv4 and IPv6" not in described, "it would be read twice"
 
 
 def tab(user, times=20):

@@ -179,7 +179,6 @@ class Window(Adw.ApplicationWindow):
         start.add_css_class("pill")
         start.add_css_class("suggested-action")
         self._show_message(title, text, start)
-        start.grab_focus()
 
     def _show_message(self, title, text, child):
         self.body.set_child(status_page(title, text, child))
@@ -187,7 +186,7 @@ class Window(Adw.ApplicationWindow):
         self._announce(f"{title}. {text}" if text else title)
 
     def _show_screen(self, _, number):
-        if self._has_state() and 0 <= number.get_int32() < len(SCREENS):
+        if 0 <= number.get_int32() < len(SCREENS):
             self.stack.set_visible_child_name(SCREENS[number.get_int32()][0])
 
     def _has_state(self):
@@ -286,7 +285,6 @@ def _row(row):
     # Screen readers announce only the title of a row, so the rest is added to its name.
     name = ", ".join(text for text in (row.title, row.label, row.subtitle) if text)
     widget.reset_relation(Gtk.AccessibleRelation.LABELLED_BY)
-    widget.reset_relation(Gtk.AccessibleRelation.DESCRIBED_BY)
     widget.update_property([Gtk.AccessibleProperty.LABEL], [name])
     return widget
 

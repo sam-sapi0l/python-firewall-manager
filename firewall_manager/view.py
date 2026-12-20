@@ -208,7 +208,7 @@ def _join(rules):
     in_four, in_six = set(four), set(six)
     both = [rule for rule in four if rule in in_six]
 
-    if both != [rule for rule in six if rule in in_four] or len(both) != len(set(both)):
+    if both != [rule for rule in six if rule in in_four]:
         return [(rule, 4) for rule in four] + [(rule, 6) for rule in six]
 
     joined: list[tuple] = []
