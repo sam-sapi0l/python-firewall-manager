@@ -35,13 +35,16 @@ def sudo(run):
 
 
 @pytest.fixture
-def live(sudo, tmp_path):
+def live(run, sudo, tmp_path):
     """Rules in UFW, and a jail of fail2ban with one address."""
     jail = tmp_path / "demo.local"
     jail.write_text(JAIL)
     sudo("install", "-m", "644", str(jail), "/etc/fail2ban/jail.d/zz-demo.local")
     sudo("touch", "/var/log/demo.log")
-    sudo("ufw", "--force", "reset")
+    for _ in range(20):  # Fedora comes with some rules, also after "ufw reset"
+        if run("sudo", "ufw", "--force", "delete", "1")[0] != 0:
+            break
+    assert "(None)" in sudo("ufw", "show", "added")
     for rule in (
         ["allow", "80/tcp"],
         ["insert", "1", "deny", "from", "203.0.113.5"],
