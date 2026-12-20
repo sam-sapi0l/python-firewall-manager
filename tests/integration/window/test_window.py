@@ -230,7 +230,7 @@ def test_names_of_the_screens_are_never_cut(app, width):
     app.window.set_default_size(width, 640)
     app.read()
     app.settle(1)
-    names = {"Overview", "Ports", "Banned addresses"}
+    names = {"Overview", "Ports", "Banned"}
     labels = [w for w in app.find(Gtk.Label) if w.get_text() in names]
     assert {w.get_text() for w in labels} == names
     assert not any(w.get_layout().is_ellipsized() for w in labels)

@@ -52,7 +52,7 @@ APP_ID = "io.github.sam_sapi0l.FirewallManager"
 SCREENS = (
     ("Overview", "security-high-symbolic", view.overview),
     ("Ports", "network-server-symbolic", view.ports),
-    ("Banned addresses", "action-unavailable-symbolic", view.banned),
+    ("Banned", "action-unavailable-symbolic", view.banned),
 )
 SHORTCUTS = {
     "win.refresh": ("F5", "<Control>r"),
