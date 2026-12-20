@@ -243,3 +243,12 @@ def test_rule_after_the_end_of_the_rules_is_not_ignored(programs, late):
     )
     with pytest.raises(StatusError, match="out of place"):
         read_rules(4)
+
+
+def test_limits_in_a_new_installation_are_not_rules(programs):
+    """The first file of UFW has them in the section of the rules."""
+    programs.rules[4].write_text(
+        "*filter\n### RULES ###\n-A ufw-user-limit -m limit -j LOG\n"
+        "-A ufw-user-limit -j REJECT\n-A ufw-user-limit-accept -j ACCEPT\nCOMMIT\n"
+    )
+    assert read_rules(4) == []

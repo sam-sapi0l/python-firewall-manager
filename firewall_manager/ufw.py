@@ -140,7 +140,7 @@ def read_rules(version):
             described = True
         elif not line:
             described = False
-        elif line.startswith("-") and not described:
+        elif USER_RULE.match(line) and not described:
             # UFW would apply it, so a list without it would be wrong.
             raise StatusError(f"A rule in {path} was not recognized: {line}")
 
