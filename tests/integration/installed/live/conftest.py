@@ -41,6 +41,7 @@ def live(sudo, tmp_path):
     jail.write_text(JAIL)
     sudo("install", "-m", "644", str(jail), "/etc/fail2ban/jail.d/zz-demo.local")
     sudo("touch", "/var/log/demo.log")
+    sudo("ufw", "--force", "enable")
     for line in sudo("ufw", "show", "added").splitlines():  # Fedora comes with some
         if line.startswith("ufw "):
             sudo("ufw", "delete", *line.split()[1:])
@@ -52,7 +53,6 @@ def live(sudo, tmp_path):
         ["reject", "out", "25"],
     ):
         sudo("ufw", *rule)
-    sudo("ufw", "--force", "enable")
     sudo("systemctl", "start", "fail2ban")
     subprocess.run(
         ["sudo", "sh", "-c", "until fail2ban-client status demo; do sleep 0.5; done"],
